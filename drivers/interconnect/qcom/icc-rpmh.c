@@ -142,7 +142,7 @@ int qcom_icc_set(struct icc_node *src, struct icc_node *dst)
 		if (clk_rate > 0) {
 			ret = clk_set_rate(qn->clk, clk_rate);
 			if (ret)
-				dev_warn(qp->dev, "Failed to set %s rate to %d for %s\n",
+				dev_warn(qp->dev, "Failed to set %s rate to %llu for %s\n",
 					 qn->clk_name, clk_rate, qn->name);
 
 			if (qn->toggle_clk && !qn->clk_enabled) {
@@ -362,8 +362,8 @@ static struct regmap *qcom_icc_rpmh_map(struct platform_device *pdev,
 		return NULL;
 
 	base = devm_ioremap(dev, res->start, resource_size(res));
-	if (IS_ERR(base))
-		return ERR_CAST(base);
+	if (!base)
+		return ERR_PTR(-ENOMEM);
 
 	return devm_regmap_init_mmio(dev, base, desc->config);
 }
@@ -416,6 +416,18 @@ static int qcom_icc_init_disabled_parts(struct qcom_icc_provider *qp)
 	}
 
 	return 0;
+}
+
+static void qcom_icc_rpmh_unregister(struct qcom_icc_provider *qp)
+{
+	of_platform_depopulate(qp->dev);
+
+	mutex_lock(&probe_list_lock);
+	list_del_init(&qp->probe_list);
+	mutex_unlock(&probe_list_lock);
+
+	qcom_icc_debug_unregister(&qp->provider);
+	icc_provider_deregister(&qp->provider);
 }
 
 int qcom_icc_rpmh_probe(struct platform_device *pdev)
@@ -572,9 +584,8 @@ int qcom_icc_rpmh_probe(struct platform_device *pdev)
 	return 0;
 
 err_deregister_provider:
-	icc_provider_deregister(provider);
+	qcom_icc_rpmh_unregister(qp);
 err_remove_nodes:
-	clk_bulk_put_all(qp->num_clks, qp->clks);
 	icc_nodes_remove(provider);
 
 	return ret;
@@ -584,9 +595,8 @@ EXPORT_SYMBOL_GPL(qcom_icc_rpmh_probe);
 int qcom_icc_rpmh_remove(struct platform_device *pdev)
 {
 	struct qcom_icc_provider *qp = platform_get_drvdata(pdev);
-	icc_provider_deregister(&qp->provider);
-	qcom_icc_debug_unregister(&qp->provider);
-	clk_bulk_put_all(qp->num_clks, qp->clks);
+
+	qcom_icc_rpmh_unregister(qp);
 	icc_nodes_remove(&qp->provider);
 
 	return 0;
