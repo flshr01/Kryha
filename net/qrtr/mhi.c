@@ -30,7 +30,7 @@ static void qcom_mhi_qrtr_dl_callback(struct mhi_device *mhi_dev,
 	struct qrtr_mhi_dev *qdev = dev_get_drvdata(&mhi_dev->dev);
 	int rc;
 
-	if (!qdev || (mhi_res->transaction_status && mhi_res->transaction_status != -ENOTCONN))
+	if (!qdev)
 		return;
 
 	/* Channel got reset. So just free the buffer */
@@ -39,10 +39,15 @@ static void qcom_mhi_qrtr_dl_callback(struct mhi_device *mhi_dev,
 		return;
 	}
 
-	rc = qrtr_endpoint_post(&qdev->ep, mhi_res->buf_addr,
-				mhi_res->bytes_xferd);
-	if (rc == -EINVAL)
-		dev_err(qdev->dev, "invalid ipcrouter packet\n");
+	/* An overflow consumes an RX descriptor but carries a partial packet. */
+	if (!mhi_res->transaction_status) {
+		rc = qrtr_endpoint_post(&qdev->ep, mhi_res->buf_addr,
+					mhi_res->bytes_xferd);
+		if (rc == -EINVAL)
+			dev_err(qdev->dev, "invalid ipcrouter packet\n");
+	} else if (mhi_res->transaction_status != -EOVERFLOW) {
+		return;
+	}
 
 	/* Done with the buffer, now recycle it for future use */
 	rc = mhi_queue_buf(mhi_dev, DMA_FROM_DEVICE, mhi_res->buf_addr,
