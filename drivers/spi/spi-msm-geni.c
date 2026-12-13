@@ -3799,12 +3799,20 @@ static int spi_geni_runtime_resume(struct device *dev)
 		}
 		ret = geni_se_common_clks_on(geni_mas->spi_rsc.clk, geni_mas->m_ahb_clk,
 						geni_mas->s_ahb_clk);
-		if (ret)
+		if (ret) {
 			SPI_LOG_ERR(geni_mas->ipc, false, geni_mas->dev,
-			"%s: Error %d turning on clocks\n", __func__, ret);
+				    "%s: Error %d turning on clocks\n", __func__, ret);
+			goto disable_icc;
+		}
 
 		ret = spi_geni_gpi_pause_resume(geni_mas, false);
-		return ret;
+		if (ret) {
+			geni_se_common_clks_off(geni_mas->spi_rsc.clk,
+						geni_mas->m_ahb_clk,
+						geni_mas->s_ahb_clk);
+			goto disable_icc;
+		}
+		return 0;
 	}
 
 exit_rt_resume:
@@ -3815,6 +3823,8 @@ exit_rt_resume:
 		return ret;
 	}
 	ret = geni_se_resources_on(&geni_mas->spi_rsc);
+	if (ret)
+		goto disable_icc;
 
 	geni_write_reg(0x7f, geni_mas->base, GENI_OUTPUT_CTRL);
 	/* Added 10 us delay to settle the write of the register as per HW team recommendation */
@@ -3827,7 +3837,8 @@ exit_rt_resume:
 			SPI_LOG_ERR(geni_mas->ipc, false, geni_mas->dev,
 				    "%s: Error %d deep sleep mas setup\n",
 				    __func__, ret);
-			return ret;
+			geni_se_resources_off(&geni_mas->spi_rsc);
+			goto disable_icc;
 		}
 	}
 	if (geni_mas->gsi_mode)
@@ -3840,6 +3851,10 @@ exit_rt_resume:
 
 	geni_capture_stop_time(&geni_mas->spi_rsc, geni_mas->ipc_log_kpi, __func__,
 			       geni_mas->spi_kpi, start_time, 0, 0);
+	return ret;
+
+disable_icc:
+	geni_icc_disable(&geni_mas->spi_rsc);
 	return ret;
 }
 
