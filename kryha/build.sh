@@ -16,5 +16,5 @@ for setting in QCOM_RUN_QUEUE_STATS=m SCHED_WALT=m MODULE_SIG_SHA256=y MODULE_SI
 done
 grep -Fxq '# CONFIG_RCU_LAZY_DEFAULT_OFF is not set' "$out/.config"
 kernel_make Image dtbs modules
-grep -Fxq '6.1.194-Kryha' "$out/include/config/kernel.release"
+grep -Fxq "$expected_release" "$out/include/config/kernel.release"
 cat "$out/include/config/kernel.release"

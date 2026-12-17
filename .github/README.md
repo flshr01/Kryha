@@ -1,6 +1,8 @@
-# Kryha
+# Kryha 1.0
 
-Linux 6.1.194 for the POCO F6 and Redmi Turbo 3 (`peridot`, Snapdragon 8s Gen 3).
+Android kernel for the POCO F6 and Redmi Turbo 3 (`peridot`, Snapdragon 8s Gen 3).
+
+**Kernel release** `6.1.194-Kryha-v1.0` · **Status** Build tested. Device testing pending.
 
 Based on [LineageOS SM8635](https://github.com/LineageOS/android_kernel_xiaomi_sm8635/tree/3e8a8881854c15081e8704a8d3c5c829a273e1f4) and [Android 14 LTS](https://android.googlesource.com/kernel/common/+/56ad3316d796018d71ae69bde83a51b3cce4c61e). Uses the standard Qualcomm WALT scheduler and stock GPU power levels.
 
@@ -17,7 +19,7 @@ Based on [LineageOS SM8635](https://github.com/LineageOS/android_kernel_xiaomi_s
 Use a Linux x86_64 host with an ARM64 kernel build environment. The build was tested with Android Clang `r547379` and pahole 1.25. Put the LLVM tools and pahole on your PATH. You also need GNU Make, bc, bison, flex, Python 3, OpenSSL and the development headers for OpenSSL and libelf.
 
 ```sh
-git clone --depth 1 -b kryha-6.1 https://github.com/flshr01/Kryha.git sm8635
+git clone --depth 1 -b v1.0 https://github.com/flshr01/Kryha.git sm8635
 cd sm8635
 ./kryha/prepare.sh
 ./kryha/build.sh
@@ -30,9 +32,9 @@ The [setup script](../kryha/prepare.sh) fetches pinned copies of the [device tre
 | --- | --- |
 | Image | `../out/sm8635/arch/arm64/boot/Image` |
 | Device trees | `../out/sm8635/arch/arm64/boot/dts/vendor/qcom/` |
-| Staged modules | `../out/staging/lib/modules/6.1.194-Kryha/` |
+| Staged modules | `../out/staging/lib/modules/6.1.194-Kryha-v1.0/` |
 
-This is a source build. ROM integration still needs matching modules, signing and device-specific image packaging. The standalone kernel has not been boot-tested.
+This tag contains source code only. ROM integration requires matching modules, signing and device-specific image packaging.
 
 ## Credits
 

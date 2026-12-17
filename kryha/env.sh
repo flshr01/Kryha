@@ -3,6 +3,8 @@ src=$(dirname "$here")
 root=$(dirname "$src")
 out=$root/out/sm8635
 jobs=${JOBS:-$(nproc)}
+suffix=$(sed -n 's/^CONFIG_LOCALVERSION="\(.*\)"$/\1/p' "$here/peridot.config")
+expected_release="6.1.194${suffix:?Missing CONFIG_LOCALVERSION}"
 if [[ ! -d "$src/arch/arm64/boot/dts/vendor/qcom" ]]; then
     echo "Run kryha/prepare.sh first to fetch the device trees." >&2
     exit 1

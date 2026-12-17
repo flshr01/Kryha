@@ -11,7 +11,7 @@ stage="$root/out/staging"
     echo "Run kryha/prepare.sh and kryha/build.sh first." >&2
     exit 1
 }
-grep -Fxq '6.1.194-Kryha' "$out/include/config/kernel.release"
+grep -Fxq "$expected_release" "$out/include/config/kernel.release"
 kernel_make INSTALL_MOD_PATH="$stage" INSTALL_MOD_STRIP=1 modules_install
 
 # Build providers before consumers that import their Module.symvers.
