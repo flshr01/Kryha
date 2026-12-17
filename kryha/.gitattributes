@@ -1,0 +1,2 @@
+# Preserve context lines and indentation in unified diffs.
+patches/*.patch -whitespace
