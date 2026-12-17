@@ -3993,7 +3993,7 @@ struct page *rmqueue_buddy(struct zone *preferred_zone, struct zone *zone,
 					migratetype == MIGRATE_MOVABLE)
 				page = __rmqueue_cma(zone, order, migratetype,
 						     alloc_flags);
-			else
+			if (!page)
 				page = __rmqueue(zone, order, migratetype,
 						 alloc_flags);
 
