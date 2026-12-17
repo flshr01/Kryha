@@ -1107,6 +1107,7 @@ static int battery_chg_write(struct battery_chg_dev *bcdev, void *data,
 	int rc;
 	static u8 glink_crash_num = 0;
 	struct battery_charger_req_msg *req_msg;
+	bool capacity_read;
 
 	/*
 	 * When the subsystem goes down, it's better to return the last
@@ -1129,6 +1130,10 @@ static int battery_chg_write(struct battery_chg_dev *bcdev, void *data,
 	reinit_completion(&bcdev->ack);
 	bcdev->error_prop = false;
 	req_msg = data;
+	/* Property IDs are local to each opcode. USB and XM also have ID 4. */
+	capacity_read = len == sizeof(*req_msg) &&
+			req_msg->hdr.opcode == BC_BATTERY_STATUS_GET &&
+			req_msg->property_id == BATT_CAPACITY;
 	rc = pmic_glink_write(bcdev->client, data, len);
 	if (!rc) {
 		if(bcdev->glink_crash_timeout_reset_flag == true){
@@ -1141,8 +1146,7 @@ static int battery_chg_write(struct battery_chg_dev *bcdev, void *data,
 			bcdev->glink_crash_timeout_reset_flag = false;
 		}
 
-		if(glink_crash_num > 20){
-			up_read(&bcdev->state_sem);
+		if (glink_crash_num > 20) {
 			mutex_unlock(&bcdev->rw_lock);
                   	if(bcdev->glink_crash_count > 3){
                           	bcdev->glink_crash_count = 4;
@@ -1158,22 +1162,15 @@ static int battery_chg_write(struct battery_chg_dev *bcdev, void *data,
 
 		if (!rc) {
 			glink_crash_num++;
-			if (len == sizeof(*req_msg)) {
-				if (BATT_CAPACITY == req_msg->property_id)
-					bcdev->read_capacity_timeout = true;
-			}
+			if (capacity_read)
+				WRITE_ONCE(bcdev->read_capacity_timeout, true);
 			mutex_unlock(&bcdev->rw_lock);
-			if (bcdev->read_capacity_timeout)
-				return 0;
-			else
-				return -ETIMEDOUT;
-		} else {
-                  	bcdev->glink_crash_count = 0;
-			if (len == sizeof(*req_msg)) {
-				if (BATT_CAPACITY == req_msg->property_id && bcdev->read_capacity_timeout)
-					bcdev->read_capacity_timeout = false;
-			}
+			/* Only the capacity reader can fall back to last_capacity. */
+			return capacity_read ? 0 : -ETIMEDOUT;
 		}
+		bcdev->glink_crash_count = 0;
+		if (capacity_read && !bcdev->error_prop)
+			WRITE_ONCE(bcdev->read_capacity_timeout, false);
 		rc = 0;
 
 		/*
@@ -2191,18 +2188,28 @@ static ssize_t quick_charge_type_show(struct class *c,
 
 	pst = &bcdev->psy_list[PSY_TYPE_XM];
 	rc = read_property_id(bcdev, pst, XM_PROP_PD_VERIFED);
+	if (rc < 0)
+		return rc;
 	verify_digiest = pst->prop[XM_PROP_PD_VERIFED];
 
 	rc = read_property_id(bcdev, pst, XM_PROP_POWER_MAX);
+	if (rc < 0)
+		return rc;
 	power_max = pst->prop[XM_PROP_POWER_MAX];
 
 	rc = read_property_id(bcdev, pst, XM_PROP_AUTHENTIC);
+	if (rc < 0)
+		return rc;
 	batt_auth = pst->prop[XM_PROP_AUTHENTIC];
 
 	rc = read_property_id(bcdev, pst, XM_PROP_BATTERY_ADAPT_POWER_MATCH);
+	if (rc < 0)
+		return rc;
 	bap_match = pst->prop[XM_PROP_BATTERY_ADAPT_POWER_MATCH];
 
 	rc = read_property_id(bcdev, pst, XM_PROP_CONNECTOR_TEMP);
+	if (rc < 0)
+		return rc;
 	connector_temp = pst->prop[XM_PROP_CONNECTOR_TEMP];
 	if ((batt_health == POWER_SUPPLY_HEALTH_COLD) || (batt_health == POWER_SUPPLY_HEALTH_HOT) || (batt_auth == 0) || (bap_match == 0) ||
 		((connector_temp > 600) && (batt_status == POWER_SUPPLY_STATUS_DISCHARGING))){
@@ -3094,7 +3101,7 @@ static int battery_psy_set_charge_current(struct battery_chg_dev *bcdev,
 	rc = write_property_id(bcdev, &bcdev->psy_list[PSY_TYPE_BATTERY],
 			BATT_CHG_CTRL_LIM, val);
 	if (rc < 0)
-		;
+		return rc;
 
 	bcdev->curr_thermal_level = val;
 
@@ -3128,7 +3135,8 @@ static bool check_batt_capacity_whether_glink_timeout(struct power_supply *psy)
 	} else {
 		vbat_mv = pst->prop[BATT_VOLT_NOW] / 1000;
 	}
-	if (vbat_mv > bcdev->shutdown_volt_mv + 50 && bcdev->read_capacity_timeout)
+	if (vbat_mv > bcdev->shutdown_volt_mv + 50 &&
+	    READ_ONCE(bcdev->read_capacity_timeout))
 		return true;
 	else
 		return false;
@@ -3203,7 +3211,7 @@ static int battery_psy_set_prop(struct power_supply *psy,
 {
 	struct battery_chg_dev *bcdev = power_supply_get_drvdata(psy);
 	struct psy_state *pst =&bcdev->psy_list[PSY_TYPE_BATTERY];
-	int prop_id, rc = 0;
+	int prop_id;
 
 	prop_id = get_property_id(pst, prop);
 	if (prop_id < 0)
@@ -3213,8 +3221,7 @@ static int battery_psy_set_prop(struct power_supply *psy,
 	case POWER_SUPPLY_PROP_CHARGE_CONTROL_LIMIT:
 		return battery_psy_set_charge_current(bcdev, pval->intval);
 	case POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT:
-		rc = battery_psy_set_fcc(bcdev, prop_id, pval->intval);
-		break;
+		return battery_psy_set_fcc(bcdev, prop_id, pval->intval);
 	case POWER_SUPPLY_PROP_CHARGE_CONTROL_START_THRESHOLD:
 		return battery_psy_set_charge_start_threshold(bcdev,
 								pval->intval);
@@ -3224,8 +3231,6 @@ static int battery_psy_set_prop(struct power_supply *psy,
 	default:
 		return -EINVAL;
 	}
-
-	return 0;
 }
 
 static int battery_psy_prop_is_writeable(struct power_supply *psy,
