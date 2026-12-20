@@ -30,6 +30,9 @@
 #include <linux/page_owner.h>
 
 #include "internal.h"
+#include "peridot_mm.h"
+
+DEFINE_PER_CPU(struct peridot_mm_stats, peridot_mm);
 
 #ifdef CONFIG_NUMA
 int sysctl_vm_numa_stat = ENABLE_NUMA_STAT;
@@ -1829,6 +1832,35 @@ static void *vmstat_next(struct seq_file *m, void *arg, loff_t *pos)
 	return (unsigned long *)m->private + *pos;
 }
 
+static int peridot_mm_show(struct seq_file *m, void *arg)
+{
+	unsigned long total;
+	int cpu;
+
+#define SHOW(field) do {						\
+	total = 0;							\
+	for_each_possible_cpu(cpu)					\
+		total += READ_ONCE(per_cpu(peridot_mm, cpu).field);	\
+	seq_printf(m, #field " %lu\n", total);				\
+} while (0)
+
+	SHOW(buddy_retry_ok_order0);
+	SHOW(buddy_retry_fail_order0);
+	SHOW(buddy_retry_ok_higher);
+	SHOW(buddy_retry_fail_higher);
+	SHOW(swap_write_unsupported);
+	SHOW(swap_write_retry);
+	SHOW(swap_bio_write_ok);
+	SHOW(swap_bio_write_error);
+	SHOW(swap_bio_read_error);
+	SHOW(direct_reclaim);
+	SHOW(direct_reclaim_over_120hz);
+	SHOW(direct_reclaim_over_60hz);
+	SHOW(direct_reclaim_over_50ms);
+#undef SHOW
+	return 0;
+}
+
 static int vmstat_show(struct seq_file *m, void *arg)
 {
 	unsigned long *l = arg;
@@ -2117,6 +2149,7 @@ void __init init_mm_internals(void)
 	proc_create_seq("buddyinfo", 0444, NULL, &fragmentation_op);
 	proc_create_seq("pagetypeinfo", 0400, NULL, &pagetypeinfo_op);
 	proc_create_seq("vmstat", 0444, NULL, &vmstat_op);
+	proc_create_single("peridot_mm", 0400, NULL, peridot_mm_show);
 	proc_create_seq("zoneinfo", 0444, NULL, &zoneinfo_op);
 #endif
 }

@@ -73,6 +73,7 @@
 #include <linux/lockdep.h>
 #include <linux/nmi.h>
 #include <linux/psi.h>
+#include <linux/ktime.h>
 #include <linux/padata.h>
 #include <linux/khugepaged.h>
 #include <linux/buffer_head.h>
@@ -84,6 +85,7 @@
 #include <asm/tlbflush.h>
 #include <asm/div64.h>
 #include "internal.h"
+#include "peridot_mm.h"
 #include "shuffle.h"
 #include "page_reporting.h"
 #include "swap.h"
@@ -3989,13 +3991,19 @@ struct page *rmqueue_buddy(struct zone *preferred_zone, struct zone *zone,
 		if (alloc_flags & ALLOC_HIGHATOMIC)
 			page = __rmqueue_smallest(zone, order, MIGRATE_HIGHATOMIC);
 		if (!page) {
-			if (cma_redirect_restricted() && alloc_flags & ALLOC_CMA &&
-					migratetype == MIGRATE_MOVABLE)
+			bool cma_first = cma_redirect_restricted() &&
+					 (alloc_flags & ALLOC_CMA) &&
+					 migratetype == MIGRATE_MOVABLE;
+
+			if (cma_first)
 				page = __rmqueue_cma(zone, order, migratetype,
 						     alloc_flags);
-			if (!page)
+			if (!page) {
 				page = __rmqueue(zone, order, migratetype,
 						 alloc_flags);
+				if (cma_first)
+					peridot_count_retry(order, !!page);
+			}
 
 			/*
 			 * If the allocation fails, allow OOM handling and
@@ -5059,6 +5067,7 @@ __perform_reclaim(gfp_t gfp_mask, unsigned int order,
 {
 	unsigned int noreclaim_flag;
 	unsigned long progress;
+	u64 start, elapsed;
 
 	cond_resched();
 
@@ -5067,11 +5076,22 @@ __perform_reclaim(gfp_t gfp_mask, unsigned int order,
 	fs_reclaim_acquire(gfp_mask);
 	noreclaim_flag = memalloc_noreclaim_save();
 
+	start = ktime_get_ns();
 	progress = try_to_free_pages(ac->zonelist, order, gfp_mask,
-								ac->nodemask);
+				      ac->nodemask);
+	elapsed = ktime_get_ns() - start;
 
 	memalloc_noreclaim_restore(noreclaim_flag);
 	fs_reclaim_release(gfp_mask);
+
+	/* All tasks, cumulative thresholds. These are not dropped frames. */
+	this_cpu_inc(peridot_mm.direct_reclaim);
+	if (elapsed > NSEC_PER_SEC / 120)
+		this_cpu_inc(peridot_mm.direct_reclaim_over_120hz);
+	if (elapsed > NSEC_PER_SEC / 60)
+		this_cpu_inc(peridot_mm.direct_reclaim_over_60hz);
+	if (elapsed > 50 * NSEC_PER_MSEC)
+		this_cpu_inc(peridot_mm.direct_reclaim_over_50ms);
 
 	cond_resched();
 

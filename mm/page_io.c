@@ -27,6 +27,7 @@
 #include <linux/sched/task.h>
 #include <linux/delayacct.h>
 #include "swap.h"
+#include "peridot_mm.h"
 
 #undef CREATE_TRACE_POINTS
 #include <trace/hooks/mm.h>
@@ -36,6 +37,7 @@ static void end_swap_bio_write(struct bio *bio)
 	struct page *page = bio_first_page_all(bio);
 
 	if (bio->bi_status) {
+		this_cpu_inc(peridot_mm.swap_bio_write_error);
 		SetPageError(page);
 		/*
 		 * We failed to write the page out to swap-space.
@@ -50,6 +52,8 @@ static void end_swap_bio_write(struct bio *bio)
 				     MAJOR(bio_dev(bio)), MINOR(bio_dev(bio)),
 				     (unsigned long long)bio->bi_iter.bi_sector);
 		ClearPageReclaim(page);
+	} else {
+		this_cpu_inc(peridot_mm.swap_bio_write_ok);
 	}
 	end_page_writeback(page);
 	bio_put(bio);
@@ -61,6 +65,7 @@ static void end_swap_bio_read(struct bio *bio)
 	struct task_struct *waiter = bio->bi_private;
 
 	if (bio->bi_status) {
+		this_cpu_inc(peridot_mm.swap_bio_read_error);
 		SetPageError(page);
 		ClearPageUptodate(page);
 		pr_alert_ratelimited("Read-error on swap-device (%u:%u:%llu)\n",
@@ -360,6 +365,11 @@ int __swap_writepage(struct page *page, struct writeback_control *wbc)
 		count_swpout_vm_event(page);
 		return 0;
 	}
+
+	if (ret == -EOPNOTSUPP)
+		this_cpu_inc(peridot_mm.swap_write_unsupported);
+	else
+		this_cpu_inc(peridot_mm.swap_write_retry);
 
 	bio = bio_alloc(sis->bdev, 1,
 			REQ_OP_WRITE | REQ_SWAP | wbc_to_write_flags(wbc),

@@ -1195,6 +1195,7 @@ static int write_property_id(struct battery_chg_dev *bcdev,
 			struct psy_state *pst, u32 prop_id, u32 val)
 {
 	struct battery_charger_req_msg req_msg = { { 0 } };
+	int rc;
 
 	req_msg.property_id = prop_id;
 	req_msg.battery_id = 0;
@@ -1207,7 +1208,22 @@ static int write_property_id(struct battery_chg_dev *bcdev,
 		pr_debug("psy: %s prop_id: %u val: %u\n", pst->psy->desc->name,
 			req_msg.property_id, val);
 
-	return battery_chg_write(bcdev, &req_msg, sizeof(req_msg));
+	rc = battery_chg_write(bcdev, &req_msg, sizeof(req_msg));
+
+	/* Diagnostic builds only. Log the requested values, never USB identities. */
+	if (pst == &bcdev->psy_list[PSY_TYPE_BATTERY]) {
+		if (prop_id == BATT_CONSTANT_CURRENT)
+			pr_info_ratelimited("peridot_request fcc_ua=%u rc=%d\n",
+					    val, rc);
+		else if (prop_id == BATT_CHG_CTRL_LIM)
+			pr_info_ratelimited("peridot_request chg_ctrl_lim=%u rc=%d\n",
+					    val, rc);
+	} else if (pst == &bcdev->psy_list[PSY_TYPE_USB] &&
+		   prop_id == USB_INPUT_CURR_LIMIT) {
+		pr_info_ratelimited("peridot_request usb_icl_ua=%u rc=%d\n",
+				    val, rc);
+	}
+	return rc;
 }
 
 static int read_property_id(struct battery_chg_dev *bcdev,

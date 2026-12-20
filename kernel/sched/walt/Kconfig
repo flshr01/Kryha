@@ -13,6 +13,16 @@ config SCHED_WALT
 	used to guide task placement as well as task frequency requirements
 	for cpufreq governors.
 
+config WALT_KPROFILES
+	bool "KProfiles CPU modes for the WALT governor"
+	depends on SCHED_WALT && SYSFS
+	default n
+	help
+	  Expose /sys/kernel/kprofiles/kp_mode on devices using WALT.
+	  Modes 0 (system) and 2 (balanced) use the stock load curve.
+	  Modes 1 (battery) and 3 (performance) bias partial-load requests.
+	  Frequency caps, thermal isolation and QoS constraints stay active.
+
 config SCHED_WALT_DEBUG
 	tristate "WALT debug module"
 	depends on SCHED_WALT

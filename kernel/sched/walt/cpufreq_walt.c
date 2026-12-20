@@ -10,11 +10,64 @@
 
 #define pr_fmt(fmt) KBUILD_MODNAME ": " fmt
 
+#include <linux/kobject.h>
 #include <linux/kthread.h>
+#include <linux/sysfs.h>
 #include <trace/events/power.h>
 
 #include "walt.h"
 #include "trace.h"
+
+#ifdef CONFIG_WALT_KPROFILES
+/*
+ * KProfiles userspace ABI for WALT. The peridot WALT module has no
+ * unload path. Keep the node and its callbacks in that same lifetime.
+ * A mode change takes effect on the next normal governor evaluation.
+ */
+static unsigned int kp_mode;
+
+static ssize_t kp_mode_show(struct kobject *kobj, struct kobj_attribute *attr,
+			    char *buf)
+{
+	return sysfs_emit(buf, "%u\n", READ_ONCE(kp_mode));
+}
+
+static ssize_t kp_mode_store(struct kobject *kobj, struct kobj_attribute *attr,
+			     const char *buf, size_t count)
+{
+	if ((count != 1 && !(count == 2 && buf[1] == '\n')) ||
+	    buf[0] < '0' || buf[0] > '3')
+		return -EINVAL;
+
+	WRITE_ONCE(kp_mode, buf[0] - '0');
+	return count;
+}
+
+static struct kobj_attribute kp_mode_attr = __ATTR_RW(kp_mode);
+
+static struct attribute *kprofiles_attrs[] = {
+	&kp_mode_attr.attr,
+	NULL,
+};
+
+static const struct attribute_group kprofiles_group = {
+	.name = "kprofiles",
+	.attrs = kprofiles_attrs,
+};
+
+static inline unsigned int kprofiles_freq(unsigned int freq, unsigned int fmax)
+{
+	unsigned int mode = READ_ONCE(kp_mode);
+	unsigned int delta;
+
+	if ((mode != 1 && mode != 3) || freq >= fmax)
+		return freq;
+
+	/* Bias by up to 1/16. Taper at saturation, with no idle floor. */
+	delta = min(freq >> 4, (fmax - freq) >> 1);
+	return mode == 1 ? freq - delta : freq + delta;
+}
+#endif
 
 struct waltgov_tunables {
 	struct gov_attr_set	attr_set;
@@ -292,6 +345,10 @@ static unsigned int get_next_freq(struct waltgov_policy *wg_policy,
 	}
 
 	raw_freq = walt_map_util_freq(util, wg_policy, max, wg_driv_cpu->cpu);
+#ifdef CONFIG_WALT_KPROFILES
+	/* Before adaptive floors, vendor ceilings and cpufreq policy limits. */
+	raw_freq = kprofiles_freq(raw_freq, policy->cpuinfo.max_freq);
+#endif
 	freq = raw_freq;
 
 	cluster = cpu_cluster(policy->cpu);
@@ -1251,5 +1308,16 @@ static struct cpufreq_governor walt_gov = {
 
 int waltgov_register(void)
 {
-	return cpufreq_register_governor(&walt_gov);
+	int ret = cpufreq_register_governor(&walt_gov);
+
+#ifdef CONFIG_WALT_KPROFILES
+	if (!ret) {
+		int err = sysfs_create_group(kernel_kobj, &kprofiles_group);
+
+		/* An optional interface must never prevent WALT from starting. */
+		if (err)
+			pr_warn("KProfiles interface unavailable: %d\n", err);
+	}
+#endif
+	return ret;
 }
