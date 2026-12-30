@@ -1,0 +1,697 @@
+diff --git a/soc-repo/drivers/remoteproc/qcom_q6v5.c b/soc-repo/drivers/remoteproc/qcom_q6v5.c
+--- a/soc-repo/drivers/remoteproc/qcom_q6v5.c
++++ b/soc-repo/drivers/remoteproc/qcom_q6v5.c
+@@ -510,7 +510,7 @@
+ 	struct qcom_q6v5 *q6v5 = data;
+ 
+ 	complete(&q6v5->start_done);
+-	b3d_note("q6=ready reason_slot=%d", (int)q6v5->crash_reason);
++	b3d_progress(0, "q6=ready reason_slot=%d", (int)q6v5->crash_reason);
+ 
+ 	if (q6v5->early_boot && !completion_done(&q6v5->subsys_booted))
+ 		complete(&q6v5->subsys_booted);
+diff --git a/soc-repo/drivers/remoteproc/qcom_q6v5_pas.c b/soc-repo/drivers/remoteproc/qcom_q6v5_pas.c
+--- a/soc-repo/drivers/remoteproc/qcom_q6v5_pas.c
++++ b/soc-repo/drivers/remoteproc/qcom_q6v5_pas.c
+@@ -440,7 +440,7 @@
+ 	struct device *dev = NULL;
+ 	int i, idx, ret = 0;
+ 
+-	b3d_note("pas=load id=%d", adsp->pas_id);
++	b3d_progress(0, "pas=load id=%d", adsp->pas_id);
+ 	trace_rproc_qcom_event(dev_name(adsp->dev), "adsp_load", "enter");
+ 
+ 	if (adsp->dma_phys_below_32b)
+@@ -454,9 +454,9 @@
+ 
+ 	qcom_q6v5_pas_set_bw(&adsp->q6v5, UINT_MAX, UINT_MAX);
+ 	if (adsp->dtb_pas_id) {
+-		b3d_note("pas=dtb_req id=%d", adsp->pas_id);
++		b3d_progress(0, "pas=dtb_req id=%d", adsp->pas_id);
+ 		ret = request_firmware(&adsp->dtb_firmware, adsp->dtb_firmware_name, adsp->dev);
+-		b3d_note("pas=dtb_ret id=%d rc=%d", adsp->pas_id, ret);
++		b3d_progress(ret, "pas=dtb_ret id=%d rc=%d", adsp->pas_id, ret);
+ 		if (ret) {
+ 			dev_err(adsp->dev, "request_firmware failed for %s: %d\n",
+ 				adsp->dtb_firmware_name, ret);
+@@ -591,7 +591,7 @@
+ 		release_firmware(adsp->dtb_firmware);
+ 
+ exit_load:
+-	b3d_note("pas=load_ret id=%d rc=%d", adsp->pas_id, ret);
++	b3d_progress(ret, "pas=load_ret id=%d rc=%d", adsp->pas_id, ret);
+ 	trace_rproc_qcom_event(dev_name(adsp->dev), "adsp_load", "exit");
+ 	qcom_q6v5_pas_set_bw(&adsp->q6v5, 0, 0);
+ 
+@@ -925,7 +925,7 @@
+ 	bool auth_reset_ret = false;
+ 	int ret, err, i;
+ 
+-	b3d_note("pas=start id=%d", adsp->pas_id);
++	b3d_progress(0, "pas=start id=%d", adsp->pas_id);
+ 	trace_rproc_qcom_event(dev_name(adsp->dev), "adsp_start", "enter");
+ 
+ 	if (adsp->check_status)
+@@ -991,12 +991,12 @@
+ 	trace_rproc_qcom_event(dev_name(adsp->dev), "dtb_auth_reset", "enter");
+ 
+ 	if (adsp->dtb_pas_id) {
+-		b3d_note("pas=dtb_auth id=%d", adsp->pas_id);
++		b3d_progress(0, "pas=dtb_auth id=%d", adsp->pas_id);
+ 		ret = qcom_scm_pas_auth_and_reset(adsp->dtb_pas_id);
+ 		if (ret)
+ 			b3d_fault("pas=dtb_auth_ret id=%d rc=%d", adsp->pas_id, ret);
+ 		else
+-			b3d_note("pas=dtb_auth_ret id=%d rc=0", adsp->pas_id);
++			b3d_progress(0, "pas=dtb_auth_ret id=%d rc=0", adsp->pas_id);
+ 		if (ret)
+ 			panic("Panicking, auth and reset failed for remoteproc %s dtb ret=%d\n",
+ 				rproc->name, ret);
+@@ -1026,18 +1026,18 @@
+ 
+ 	trace_rproc_qcom_event(dev_name(adsp->dev), "Q6_firmware_loading", "enter");
+ 
+-	b3d_note("pas=fw_init id=%d", adsp->pas_id);
++	b3d_progress(0, "pas=fw_init id=%d", adsp->pas_id);
+ 	ret = qcom_mdt_pas_init(adsp->dev, adsp->firmware, rproc->firmware, adsp->pas_id,
+ 				adsp->mem_phys, &adsp->pas_metadata, adsp->dma_phys_below_32b);
+-	b3d_note("pas=fw_init_ret id=%d rc=%d", adsp->pas_id, ret);
++	b3d_progress(ret, "pas=fw_init_ret id=%d rc=%d", adsp->pas_id, ret);
+ 	if (ret)
+ 		goto disable_regulator;
+ 
+-	b3d_note("pas=fw_load id=%d", adsp->pas_id);
++	b3d_progress(0, "pas=fw_load id=%d", adsp->pas_id);
+ 	ret = qcom_mdt_load_no_init(adsp->dev, adsp->firmware, rproc->firmware, adsp->pas_id,
+ 				    adsp->mem_region, adsp->mem_phys, adsp->mem_size,
+ 				    &adsp->mem_reloc);
+-	b3d_note("pas=fw_ret id=%d rc=%d", adsp->pas_id, ret);
++	b3d_progress(ret, "pas=fw_ret id=%d rc=%d", adsp->pas_id, ret);
+ 	if (ret)
+ 		goto unlock_pas_metadata;
+ 
+@@ -1045,12 +1045,12 @@
+ 	adsp_add_coredump_segments(adsp, adsp->firmware);
+ 	trace_rproc_qcom_event(dev_name(adsp->dev), "Q6_auth_reset", "enter");
+ 
+-	b3d_note("pas=auth id=%d", adsp->pas_id);
++	b3d_progress(0, "pas=auth id=%d", adsp->pas_id);
+ 	ret = qcom_scm_pas_auth_and_reset(adsp->pas_id);
+ 	if (ret)
+ 		b3d_fault("pas=auth_ret id=%d rc=%d", adsp->pas_id, ret);
+ 	else
+-		b3d_note("pas=auth_ret id=%d rc=0", adsp->pas_id);
++		b3d_progress(0, "pas=auth_ret id=%d rc=0", adsp->pas_id);
+ 
+ 	trace_rproc_qcom_event(dev_name(adsp->dev), "Q6_auth_reset", "exit");
+ 	if (ret)
+@@ -1059,12 +1059,12 @@
+ 	trace_rproc_qcom_event(dev_name(adsp->dev), "Q6_auth_reset", "exit");
+ 
+ 	if (!qcom_pil_timeouts_disabled()) {
+-		b3d_note("pas=ready_wait id=%d", adsp->pas_id);
++		b3d_progress(0, "pas=ready_wait id=%d", adsp->pas_id);
+ 		ret = qcom_q6v5_wait_for_start(&adsp->q6v5, msecs_to_jiffies(5000));
+ 		if (ret)
+ 			b3d_fault("pas=ready_ret id=%d rc=%d", adsp->pas_id, ret);
+ 		else
+-			b3d_note("pas=ready_ret id=%d rc=0", adsp->pas_id);
++			b3d_progress(0, "pas=ready_ret id=%d rc=0", adsp->pas_id);
+ 		if (rproc->recovery_disabled && ret)
+ 			panic("Panicking, remoteproc %s failed to bootup.\n", adsp->rproc->name);
+ 		else if (ret == -ETIMEDOUT) {
+@@ -1092,7 +1092,7 @@
+ 		if (err)
+ 			b3d_fault("pas=unlock_ret id=%d rc=%d", adsp->pas_id, err);
+ 		else
+-			b3d_note("pas=unlock_ret id=%d rc=0", adsp->pas_id);
++			b3d_progress(0, "pas=unlock_ret id=%d rc=0", adsp->pas_id);
+ 		if (err)
+ 			panic("Panicking, remoteproc %s failed to unlock pas_metadata.\n",
+ 			      rproc->name);
+@@ -1149,7 +1149,7 @@
+ 	qcom_q6v5_pas_set_bw(&adsp->q6v5, 0, 0);
+ 	/* Remove pointer to the loaded firmware, only valid in adsp_load() & adsp_start() */
+ 	adsp->firmware = NULL;
+-	b3d_note("pas=start_ret id=%d rc=%d", adsp->pas_id, ret);
++	b3d_progress(ret, "pas=start_ret id=%d rc=%d", adsp->pas_id, ret);
+ 	trace_rproc_qcom_event(dev_name(adsp->dev), "adsp_start", "exit");
+ 	return ret;
+ }
+@@ -2487,9 +2487,9 @@
+ 		}
+ 	}
+ 
+-	b3d_note("pas=add id=%d auto=%d", adsp->pas_id, (int)rproc->auto_boot);
++	b3d_progress(0, "pas=add id=%d auto=%d", adsp->pas_id, (int)rproc->auto_boot);
+ 	ret = rproc_add(rproc);
+-	b3d_note("pas=add_ret id=%d rc=%d", adsp->pas_id, ret);
++	b3d_progress(ret, "pas=add_ret id=%d rc=%d", adsp->pas_id, ret);
+ 	if (ret)
+ 		goto destroy_minidump_dev;
+ 
+diff --git a/soc-repo/drivers/soc/qcom/qcom_wdt_core.c b/soc-repo/drivers/soc/qcom/qcom_wdt_core.c
+--- a/soc-repo/drivers/soc/qcom/qcom_wdt_core.c
++++ b/soc-repo/drivers/soc/qcom/qcom_wdt_core.c
+@@ -593,7 +593,7 @@
+ 			ret = wdog_dd->ops->reset_wdt(wdog_dd);
+ 			if (!ret)
+ 				wdog_dd->last_pet = sched_clock();
+-			if (ktime_get_boot_fast_ns() < 120ULL * NSEC_PER_SEC)
++			if (ktime_get_boot_fast_ns() < 120ULL * NSEC_PER_SEC && ret)
+ 				pr_info("F6B3 wdt=pet rc=%d\n", ret);
+ 		}
+ 		/* Check again before scheduling
+diff --git a/soc-repo/include/linux/peridot_b3_diag_dsp.h b/soc-repo/include/linux/peridot_b3_diag_dsp.h
+--- a/soc-repo/include/linux/peridot_b3_diag_dsp.h
++++ b/soc-repo/include/linux/peridot_b3_diag_dsp.h
+@@ -19,6 +19,14 @@
+ 	if (peridot_b3_dsp_trace()) \
+ 		printk(KERN_INFO "F6B3 " fmt "\n", ##__VA_ARGS__); \
+ } while (0)
++/* Keep one quota check for each event, including quiet successes. */
++#define b3d_progress(rc, fmt, ...) do { \
++	if (rc) \
++		b3d_note(fmt, ##__VA_ARGS__); \
++	else if (peridot_b3_dsp_trace()) \
++		pr_debug("F6B3 " fmt "\n", ##__VA_ARGS__); \
++} while (0)
++
+ #define b3d_fault(fmt, ...) do { \
+ 	if (peridot_b3_dsp_trace()) \
+ 		printk(KERN_ERR "F6B3 " fmt "\n", ##__VA_ARGS__); \
+diff --git a/soc-repo/vendor/audio/asoc/codecs/pa_combine/src/aw882xx/aw882xx.c b/soc-repo/vendor/audio/asoc/codecs/pa_combine/src/aw882xx/aw882xx.c
+--- a/soc-repo/vendor/audio/asoc/codecs/pa_combine/src/aw882xx/aw882xx.c
++++ b/soc-repo/vendor/audio/asoc/codecs/pa_combine/src/aw882xx/aw882xx.c
+@@ -865,7 +865,7 @@
+     memcpy(aw_cfg->data, cont->data, cont->size);
+     release_firmware(cont);
+     ret = aw882xx_dev_parse_check_acf(aw_cfg);
+-    b3d_note("amp=parse_ret rc=%d", ret);
++    b3d_progress(ret, "amp=parse_ret rc=%d", ret);
+     if (ret) {
+       aw_dev_err(aw882xx->dev, "Load [%s] failed ....!", ACF_BIN_NAME);
+       vfree(aw_cfg);
+@@ -884,7 +884,7 @@
+   mutex_lock(&aw882xx->lock);
+   /*aw device init*/
+   ret = aw882xx_device_init(aw882xx->aw_pa, aw_cfg);
+-  b3d_note("amp=device_ret rc=%d", ret);
++  b3d_progress(ret, "amp=device_ret rc=%d", ret);
+   if (ret < 0) {
+     aw_dev_info(aw882xx->dev, "dev init failed");
+     mutex_unlock(&aw882xx->lock);
+@@ -2446,7 +2446,7 @@
+   struct aw882xx *aw882xx = NULL;
+   struct device_node *np = i2c->dev.of_node;
+ 
+-  b3d_note("amp=probe");
++  b3d_progress(0, "amp=probe");
+   aw_pr_info("enter addr=0x%x", i2c->addr);
+ 
+   if (!i2c_check_functionality(i2c->adapter, I2C_FUNC_I2C)) {
+@@ -2527,9 +2527,9 @@
+   aw882xx_interrupt_init(aw882xx);
+ 
+   /*codec register*/
+-  b3d_note("amp=codec");
++  b3d_progress(0, "amp=codec");
+   ret = aw_componet_codec_register(aw882xx);
+-  b3d_note("amp=codec_ret rc=%d", ret);
++  b3d_progress(ret, "amp=codec_ret rc=%d", ret);
+   if (ret) {
+     aw_dev_err(&i2c->dev, "codec register failed");
+     return ret;
+diff --git a/soc-repo/vendor/audio/asoc/pineapple.c b/soc-repo/vendor/audio/asoc/pineapple.c
+--- a/soc-repo/vendor/audio/asoc/pineapple.c
++++ b/soc-repo/vendor/audio/asoc/pineapple.c
+@@ -2584,9 +2584,9 @@
+ 	/* parse upd configuration */
+ 	msm_parse_upd_configuration(pdev, pdata);
+ 
+-	b3d_note("lpass=card");
++	b3d_progress(0, "lpass=card");
+ 	ret = devm_snd_soc_register_card(&pdev->dev, card);
+-	b3d_note("lpass=card_ret rc=%d", ret);
++	b3d_progress(ret, "lpass=card_ret rc=%d", ret);
+ 	if (ret == -EPROBE_DEFER) {
+ 		if (codec_reg_done)
+ 			ret = -EINVAL;
+diff --git a/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/ipa.c b/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/ipa.c
+--- a/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/ipa.c
++++ b/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/ipa.c
+@@ -9063,7 +9063,7 @@
+ 
+ 	IPADBG_BOOTUP("Entry\n");
+ 
+-	printk_once(KERN_INFO "F6B3 ipa=fw-worker\n");
++	pr_debug_once("F6B3 ipa=fw-worker\n");
+ 	IPA_ACTIVE_CLIENTS_INC_SIMPLE();
+ 
+ 	result = ipa3_attach_to_smmu();
+@@ -9126,7 +9126,7 @@
+ 
+ 	IPA_ACTIVE_CLIENTS_DEC_SIMPLE();
+ 
+-	printk_once(KERN_INFO "F6B3 ipa=fw-ready\n");
++	pr_debug_once("F6B3 ipa=fw-ready\n");
+ 	result = ipa3_post_init(&ipa3_res, ipa3_ctx->cdev.dev);
+ 	if (result) {
+ 		printk_once(KERN_ERR "F6B3 ipa=post-failed rc=%d\n", result);
+@@ -9311,7 +9311,7 @@
+ 	if (ipa_is_ready())
+ 		return count;
+ 
+-	printk_once(KERN_INFO "F6B3 ipa=fwfile-ready\n");
++	pr_debug_once("F6B3 ipa=fwfile-ready\n");
+ 	ipa_fw_load_sm_handle_event(IPA_FW_LOAD_EVNT_FWFILE_READY);
+ 
+ 	return count;
+@@ -12478,7 +12478,7 @@
+ 		if (cnt == IPA_SMMU_CB_MAX ||
+ 			ipa3_ctx->num_smmu_cb_probed ==
+ 			ipa3_ctx->max_num_smmu_cb) {
+-			printk_once(KERN_INFO "F6B3 ipa=cb-ready count=%d\n", cnt);
++			pr_debug_once("F6B3 ipa=cb-ready count=%d\n", cnt);
+ 			IPADBG_BOOTUP("All %d CBs probed\n", IPA_SMMU_CB_MAX);
+ 
+ 			if (ipa3_ctx->use_xbl_boot) {
+@@ -12673,7 +12673,7 @@
+ 	    "qcom,smp2p-map-ipa-1-in"))
+ 		return ipa3_smp2p_probe(dev);
+ 
+-	printk_once(KERN_INFO "F6B3 ipa=main-probe\n");
++	pr_debug_once("F6B3 ipa=main-probe\n");
+ 	result = get_ipa_dts_configuration(pdev_p, &ipa3_res);
+ 	if (result) {
+ 		IPAERR_BOOTUP("IPA dts parsing failed\n");
+diff --git a/soc-repo/vendor/dsp/dsp/adsprpc.c b/soc-repo/vendor/dsp/dsp/adsprpc.c
+--- a/soc-repo/vendor/dsp/dsp/adsprpc.c
++++ b/soc-repo/vendor/dsp/dsp/adsprpc.c
+@@ -8667,11 +8667,11 @@
+ 	if (err)
+ 		goto bail;
+ 
+-	b3d_note("frpc=populate");
++	b3d_progress(0, "frpc=populate");
+ 	err = of_platform_populate(pdev->dev.of_node,
+ 					  fastrpc_match_table,
+ 					  NULL, &pdev->dev);
+-	b3d_note("frpc=populate_ret rc=%d", err);
++	b3d_progress(err, "frpc=populate_ret rc=%d", err);
+ 	if (err)
+ 		goto bail;
+ bail:
+@@ -9199,9 +9199,9 @@
+ 	}
+ 	me->fastrpc_bus_register = true;
+ 	fastrpc_lowest_capacity_corecount(me);
+-	b3d_note("frpc=register");
++	b3d_progress(0, "frpc=register");
+ 	VERIFY(err, 0 == platform_driver_register(&fastrpc_driver));
+-	b3d_note("frpc=register_ret rc=%d", err);
++	b3d_progress(err, "frpc=register_ret rc=%d", err);
+ 	if (err)
+ 		goto register_bail;
+ 	VERIFY(err, 0 == alloc_chrdev_region(&me->dev_no, 0, NUM_CHANNELS,
+@@ -9302,9 +9302,9 @@
+ 				__func__, gcinfo[i].subsys);
+ 	}
+ 
+-	b3d_note("frpc=transport");
++	b3d_progress(0, "frpc=transport");
+ 	err = fastrpc_transport_init();
+-	b3d_note("frpc=transport_ret rc=%d", err);
++	b3d_progress(err, "frpc=transport_ret rc=%d", err);
+ 	if (err)
+ 		goto device_create_bail;
+ 
+diff --git a/soc-repo/vendor/dsp/dsp/adsprpc_rpmsg.c b/soc-repo/vendor/dsp/dsp/adsprpc_rpmsg.c
+--- a/soc-repo/vendor/dsp/dsp/adsprpc_rpmsg.c
++++ b/soc-repo/vendor/dsp/dsp/adsprpc_rpmsg.c
+@@ -106,7 +106,7 @@
+ 	ADSPRPC_INFO("opened rpmsg channel for %s\n",
+ 		rpmsg_session_control[cid].subsys);
+ bail:
+-	b3d_note("frpc=rpmsg cid=%d rc=%d", cid, err);
++	b3d_progress(err, "frpc=rpmsg cid=%d rc=%d", cid, err);
+ 	if (err)
+ 		ADSPRPC_ERR("rpmsg probe of %s cid %d failed\n",
+ 			rpdev->dev.parent->of_node->name, cid);
+diff --git a/soc-repo/vendor/graphics/adreno.c b/soc-repo/vendor/graphics/adreno.c
+--- a/soc-repo/vendor/graphics/adreno.c
++++ b/soc-repo/vendor/graphics/adreno.c
+@@ -1562,9 +1562,10 @@
+ 		kgsl_mmu_set_feature(device, KGSL_MMU_FORCE_LLCC_NWA);
+ 
+ 	 /* Bind the components before doing the KGSL platform probe. */
+-	pr_info_once("F6B3 kgsl=components-enter\n");
++	pr_debug_once("F6B3 kgsl=components-enter\n");
+ 	status = component_bind_all(dev, NULL);
+-	pr_info_once("F6B3 kgsl=components rc=%d\n", status);
++	if (status)
++		pr_info_once("F6B3 kgsl=components rc=%d\n", status);
+ 	if (status)
+ 		goto err_remove_llcc;
+ 
+@@ -1601,11 +1602,12 @@
+ 		priv |= KGSL_MEMDESC_PRIVILEGED;
+ 
+ 	kgsl_mutex_lock(&device->mutex);
+-	pr_info_once("F6B3 kgsl=memstore-enter\n");
++	pr_debug_once("F6B3 kgsl=memstore-enter\n");
+ 	device->memstore = kgsl_allocate_global(device,
+ 		KGSL_MEMSTORE_SIZE, 0, 0, priv, "memstore");
+ 	status = PTR_ERR_OR_ZERO(device->memstore);
+-	pr_info_once("F6B3 kgsl=memstore rc=%d\n", status);
++	if (status)
++		pr_info_once("F6B3 kgsl=memstore rc=%d\n", status);
+ 	if (!status)
+ 		adreno_profile_init(adreno_dev);
+ 	kgsl_mutex_unlock(&device->mutex);
+@@ -1706,7 +1708,7 @@
+ 	int ret;
+ 	u32 chipid;
+ 
+-	pr_info_once("F6B3 kgsl=bind-enter\n");
++	pr_debug_once("F6B3 kgsl=bind-enter\n");
+ 	gpucore = adreno_identify_gpu(pdev, &chipid);
+ 	if (IS_ERR(gpucore)) {
+ 		pr_info_once("F6B3 kgsl=identify rc=%ld\n", PTR_ERR(gpucore));
+@@ -1714,7 +1716,8 @@
+ 	}
+ 
+ 	ret = gpucore->gpudev->probe(pdev, chipid, gpucore);
+-	pr_info_once("F6B3 kgsl=bind-probe rc=%d\n", ret);
++	if (ret)
++		pr_info_once("F6B3 kgsl=bind-probe rc=%d\n", ret);
+ 
+ 	if (!ret) {
+ 		struct kgsl_device *device = dev_get_drvdata(dev);
+diff --git a/soc-repo/vendor/graphics/adreno_gen7_gmu.c b/soc-repo/vendor/graphics/adreno_gen7_gmu.c
+--- a/soc-repo/vendor/graphics/adreno_gen7_gmu.c
++++ b/soc-repo/vendor/graphics/adreno_gen7_gmu.c
+@@ -2066,16 +2066,18 @@
+ 	if (ret)
+ 		return ret;
+ 
+-	pr_info_once("F6B3 kgsl=gmu-clock-enter\n");
++	pr_debug_once("F6B3 kgsl=gmu-clock-enter\n");
+ 	ret = gmu_core_clk_probe(device);
+-	pr_info_once("F6B3 kgsl=gmu-clock rc=%d\n", ret);
++	if (ret)
++		pr_info_once("F6B3 kgsl=gmu-clock rc=%d\n", ret);
+ 	if (ret)
+ 		return ret;
+ 
+ 	/* Set up GMU IOMMU and shared memory with GMU */
+-	pr_info_once("F6B3 kgsl=gmu-iommu-enter\n");
++	pr_debug_once("F6B3 kgsl=gmu-iommu-enter\n");
+ 	ret = gmu_core_iommu_init(device);
+-	pr_info_once("F6B3 kgsl=gmu-iommu rc=%d\n", ret);
++	if (ret)
++		pr_info_once("F6B3 kgsl=gmu-iommu rc=%d\n", ret);
+ 	if (ret)
+ 		goto error;
+ 
+@@ -2098,9 +2100,10 @@
+ 		adreno_dev->gmu_ab = true;
+ 
+ 	/* Populates RPMh configurations */
+-	pr_info_once("F6B3 kgsl=rpmh-enter\n");
++	pr_debug_once("F6B3 kgsl=rpmh-enter\n");
+ 	ret = gen7_build_rpmh_tables(adreno_dev);
+-	pr_info_once("F6B3 kgsl=rpmh rc=%d\n", ret);
++	if (ret)
++		pr_info_once("F6B3 kgsl=rpmh rc=%d\n", ret);
+ 	if (ret)
+ 		goto error;
+ 
+diff --git a/soc-repo/vendor/graphics/adreno_gen7_hwsched.c b/soc-repo/vendor/graphics/adreno_gen7_hwsched.c
+--- a/soc-repo/vendor/graphics/adreno_gen7_hwsched.c
++++ b/soc-repo/vendor/graphics/adreno_gen7_hwsched.c
+@@ -208,7 +208,8 @@
+ 	gen7_gmu_register_config(adreno_dev);
+ 
+ 	ret = gen7_gmu_version_info(adreno_dev);
+-	pr_info_once("F6B3 kgsl=gmu-version core=%u rc=%d\n", device->gmu_core.ver.core, ret);
++	if (ret)
++		pr_info_once("F6B3 kgsl=gmu-version core=%u rc=%d\n", device->gmu_core.ver.core, ret);
+ 	if (ret)
+ 		goto clks_gdsc_off;
+ 
+@@ -979,9 +980,10 @@
+ 	 * Do the one time settings that need to happen when we
+ 	 * attempt to boot the gpu the very first time
+ 	 */
+-	pr_info_once("F6B3 kgsl=first-open-enter\n");
++	pr_debug_once("F6B3 kgsl=first-open-enter\n");
+ 	ret = gen7_hwsched_first_boot(adreno_dev);
+-	pr_info_once("F6B3 kgsl=first-open rc=%d\n", ret);
++	if (ret)
++		pr_info_once("F6B3 kgsl=first-open rc=%d\n", ret);
+ 	if (ret)
+ 		return ret;
+ 
+diff --git a/soc-repo/vendor/graphics/kgsl_iommu.c b/soc-repo/vendor/graphics/kgsl_iommu.c
+--- a/soc-repo/vendor/graphics/kgsl_iommu.c
++++ b/soc-repo/vendor/graphics/kgsl_iommu.c
+@@ -2627,9 +2627,10 @@
+ 
+ 	_enable_gpuhtw_llc(mmu, context->domain);
+ 
+-	pr_info_once("F6B3 kgsl=user-attach-enter\n");
++	pr_debug_once("F6B3 kgsl=user-attach-enter\n");
+ 	ret = iommu_attach_device(context->domain, &context->pdev->dev);
+-	pr_info_once("F6B3 kgsl=user-attach rc=%d\n", ret);
++	if (ret)
++		pr_info_once("F6B3 kgsl=user-attach rc=%d\n", ret);
+ 	if (ret) {
+ 		/* FIXME: put back the device here? */
+ 		iommu_domain_free(context->domain);
+@@ -2785,9 +2786,10 @@
+ 
+ 	_enable_gpuhtw_llc(mmu, context->domain);
+ 
+-	pr_info_once("F6B3 kgsl=secure-attach-enter\n");
++	pr_debug_once("F6B3 kgsl=secure-attach-enter\n");
+ 	ret = iommu_attach_device(context->domain, &context->pdev->dev);
+-	pr_info_once("F6B3 kgsl=secure-attach rc=%d\n", ret);
++	if (ret)
++		pr_info_once("F6B3 kgsl=secure-attach rc=%d\n", ret);
+ 	if (ret) {
+ 		iommu_domain_free(context->domain);
+ 		/* FIXME: Put way the device */
+@@ -2931,20 +2933,22 @@
+ 	kgsl_iommu_check_config(mmu, node);
+ 
+ 	/* Probe the default pagetable */
+-	pr_info_once("F6B3 kgsl=user-probe-enter\n");
++	pr_debug_once("F6B3 kgsl=user-probe-enter\n");
+ 	ret = iommu_probe_user_context(device, node);
+-	pr_info_once("F6B3 kgsl=user-probe rc=%d\n", ret);
++	if (ret)
++		pr_info_once("F6B3 kgsl=user-probe rc=%d\n", ret);
+ 	if (ret)
+ 		goto err;
+ 
+ 	/* A missing secure context must never redirect a secure mapping. */
+-	pr_info_once("F6B3 kgsl=secure-probe-enter\n");
++	pr_debug_once("F6B3 kgsl=secure-probe-enter\n");
+ 	ret = iommu_probe_secure_context(device, node);
+ 	if (!ret && IS_ERR_OR_NULL(mmu->securepagetable))
+ 		ret = mmu->securepagetable ? PTR_ERR(mmu->securepagetable) : -ENODEV;
+ 	if (ret)
+ 		mmu->secured = false;
+-	pr_info_once("F6B3 kgsl=secure-probe rc=%d\n", ret);
++	if (ret)
++		pr_info_once("F6B3 kgsl=secure-probe rc=%d\n", ret);
+ 
+ 	/* QDSS is supported only when QCOM_KGSL_QDSS_STM is enabled */
+ 	if (IS_ENABLED(CONFIG_QCOM_KGSL_QDSS_STM))
+diff --git a/soc-repo/vendor/qti-compat/crypto-qti/qce50.c b/soc-repo/vendor/qti-compat/crypto-qti/qce50.c
+--- a/soc-repo/vendor/qti-compat/crypto-qti/qce50.c
++++ b/soc-repo/vendor/qti-compat/crypto-qti/qce50.c
+@@ -6488,7 +6488,7 @@
+ 	pce_dev->dev_no = pcedev_no;
+ 	pcedev_no++;
+ 	pce_dev->owner = QCE_OWNER_NONE;
+-	printk_once(KERN_INFO "F6B3 qce=gate-enter\n");
++	pr_debug_once("F6B3 qce=gate-enter\n");
+ 	qce_enable_clock_gating(pce_dev);
+ 	mutex_unlock(&qce_iomap_mutex);
+ 	return pce_dev;
+diff --git a/soc-repo/vendor/qti-compat/crypto-qti/qcedev.c b/soc-repo/vendor/qti-compat/crypto-qti/qcedev.c
+--- a/soc-repo/vendor/qti-compat/crypto-qti/qcedev.c
++++ b/soc-repo/vendor/qti-compat/crypto-qti/qcedev.c
+@@ -2709,7 +2709,7 @@
+ 	struct qcedev_control *podev;
+ 	struct msm_ce_hw_support *platform_support;
+ 
+-	printk_once(KERN_INFO "F6B3 qce=probe-enter\n");
++	pr_debug_once("F6B3 qce=probe-enter\n");
+ 	podev = &qce_dev[0];
+ 
+ 	rc = alloc_chrdev_region(&qcedev_device_no, 0, 1, QCEDEV_DEV);
+@@ -2790,7 +2790,7 @@
+ 		goto exit_unregister_bus_scale;
+ 	}
+ 
+-	printk_once(KERN_INFO "F6B3 qce=open-enter\n");
++	pr_debug_once("F6B3 qce=open-enter\n");
+ 	handle = qce_open(pdev, &rc);
+ 	if (handle == NULL) {
+ 		printk_once(KERN_ERR "F6B3 qce=open-null rc=%d\n", rc);
+@@ -2848,7 +2848,7 @@
+ 		goto exit_mem_new_client;
+ 	}
+ 
+-	printk_once(KERN_INFO "F6B3 qce=probe-ok\n");
++	pr_debug_once("F6B3 qce=probe-ok\n");
+ 	return 0;
+ 
+ exit_mem_new_client:
+diff --git a/soc-repo/vendor/qti-compat/crypto-qti/qcedev_smmu.c b/soc-repo/vendor/qti-compat/crypto-qti/qcedev_smmu.c
+--- a/soc-repo/vendor/qti-compat/crypto-qti/qcedev_smmu.c
++++ b/soc-repo/vendor/qti-compat/crypto-qti/qcedev_smmu.c
+@@ -80,9 +80,9 @@
+ 	}
+ 
+ 	if (cb->is_secure)
+-		printk_once(KERN_INFO "F6B3 qce=cb-ok secure=1\n");
++		pr_debug_once("F6B3 qce=cb-ok secure=1\n");
+ 	else
+-		printk_once(KERN_INFO "F6B3 qce=cb-ok secure=0\n");
++		pr_debug_once("F6B3 qce=cb-ok secure=0\n");
+ 	return 0;
+ 
+ err_setup_cb:
+diff --git a/soc-repo/vendor/video/driver/vidc/src/firmware.c b/soc-repo/vendor/video/driver/vidc/src/firmware.c
+--- a/soc-repo/vendor/video/driver/vidc/src/firmware.c
++++ b/soc-repo/vendor/video/driver/vidc/src/firmware.c
+@@ -82,9 +82,9 @@
+ 	phys = res.start;
+ 	res_size = (size_t)resource_size(&res);
+ 
+-	b3d_note("vidc=request");
++	b3d_progress(0, "vidc=request");
+ 	rc = request_firmware(&firmware, firmware_name, &pdev->dev);
+-	b3d_note("vidc=request_ret rc=%d", rc);
++	b3d_progress(rc, "vidc=request_ret rc=%d", rc);
+ 	if (rc) {
+ 		d_vpr_e("%s: failed to request fw \"%s\", error %d\n",
+ 			__func__, firmware_name, rc);
+@@ -108,19 +108,19 @@
+ 
+ 	/* prevent system suspend during fw_load */
+ 	pm_stay_awake(pdev->dev.parent);
+-	b3d_note("vidc=mdt");
++	b3d_progress(0, "vidc=mdt");
+ 	rc = qcom_mdt_load(&pdev->dev, firmware, firmware_name,
+ 			   pas_id, virt, phys, res_size, NULL);
+ 	pm_relax(pdev->dev.parent);
+-	b3d_note("vidc=mdt_ret rc=%d", rc);
++	b3d_progress(rc, "vidc=mdt_ret rc=%d", rc);
+ 	if (rc) {
+ 		d_vpr_e("%s: error %d loading fw \"%s\"\n",
+ 			__func__, rc, firmware_name);
+ 		goto exit;
+ 	}
+-	b3d_note("vidc=auth");
++	b3d_progress(0, "vidc=auth");
+ 	rc = qcom_scm_pas_auth_and_reset(pas_id);
+-	b3d_note("vidc=auth_ret rc=%d", rc);
++	b3d_progress(rc, "vidc=auth_ret rc=%d", rc);
+ 	if (rc) {
+ 		d_vpr_e("%s: error %d authenticating fw \"%s\"\n",
+ 			__func__, rc, firmware_name);
+diff --git a/soc-repo/vendor/video/driver/vidc/src/msm_vidc_probe.c b/soc-repo/vendor/video/driver/vidc/src/msm_vidc_probe.c
+--- a/soc-repo/vendor/video/driver/vidc/src/msm_vidc_probe.c
++++ b/soc-repo/vendor/video/driver/vidc/src/msm_vidc_probe.c
+@@ -655,9 +655,9 @@
+ 	d_vpr_h("%s(): %s\n", __func__, dev_name(dev));
+ 
+ 	if (core->cb_count) {
+-		b3d_note("vidc=bind");
++		b3d_progress(0, "vidc=bind");
+ 		rc = component_bind_all(dev, core);
+-		b3d_note("vidc=bind_ret rc=%d", rc);
++		b3d_progress(rc, "vidc=bind_ret rc=%d", rc);
+ 		if (rc) {
+ 			d_vpr_e("%s: sub-device bind failed. rc %d\n", __func__, rc);
+ 			return rc;
+@@ -665,22 +665,22 @@
+ 	}
+ 
+ 	rc = msm_vidc_initialize_media(core);
+-	b3d_note("vidc=media_ret rc=%d", rc);
++	b3d_progress(rc, "vidc=media_ret rc=%d", rc);
+ 	if (rc) {
+ 		d_vpr_e("%s: media initialization failed\n", __func__);
+ 		return rc;
+ 	}
+ 
+ 	rc = venus_hfi_queue_init(core);
+-	b3d_note("vidc=queue_ret rc=%d", rc);
++	b3d_progress(rc, "vidc=queue_ret rc=%d", rc);
+ 	if (rc) {
+ 		d_vpr_e("%s: interface queues init failed\n", __func__);
+ 		goto queues_deinit;
+ 	}
+ 
+-	b3d_note("vidc=core");
++	b3d_progress(0, "vidc=core");
+ 	rc = msm_vidc_core_init(core);
+-	b3d_note("vidc=core_ret rc=%d", rc);
++	b3d_progress(rc, "vidc=core_ret rc=%d", rc);
+ 	if (rc) {
+ 		d_vpr_e("%s: sys init failed\n", __func__);
+ 		goto queues_deinit;
+diff --git a/soc-repo/vendor/wlan/platform/icnss2/main.c b/soc-repo/vendor/wlan/platform/icnss2/main.c
+--- a/soc-repo/vendor/wlan/platform/icnss2/main.c
++++ b/soc-repo/vendor/wlan/platform/icnss2/main.c
+@@ -5550,7 +5550,7 @@
+ 		return;
+ 	}
+ 
+-	printk_once(KERN_INFO "F6B3 icnss2=wpss-enter\n");
++	pr_debug_once("F6B3 icnss2=wpss-enter\n");
+ 	ret = rproc_boot(priv->rproc);
+ 	if (ret) {
+ 		printk_once(KERN_ERR "F6B3 icnss2=wpss-failed rc=%d\n", ret);
+@@ -5558,7 +5558,7 @@
+ 		rproc_put(priv->rproc);
+ 	}
+ 	if (!ret)
+-		printk_once(KERN_INFO "F6B3 icnss2=wpss-ok\n");
++		pr_debug_once("F6B3 icnss2=wpss-ok\n");
+ }
+ 
+ static ssize_t wpss_boot_store(struct device *dev,
+@@ -6721,7 +6721,7 @@
+ 	const struct platform_device_id *device_id;
+ 	static bool prealloc_initialized;
+ 
+-	printk_once(KERN_INFO "F6B3 icnss2=probe-enter\n");
++	pr_debug_once("F6B3 icnss2=probe-enter\n");
+ 	of_id = of_match_device(icnss_dt_match, &pdev->dev);
+ 	if (!of_id || !of_id->data) {
+ 		icnss_pr_err("Failed to find of match device!\n");
+@@ -6793,7 +6793,7 @@
+ 	if (ret)
+ 		goto unreg_bus_scale;
+ 
+-	printk_once(KERN_INFO "F6B3 icnss2=smmu-ok\n");
++	pr_debug_once("F6B3 icnss2=smmu-ok\n");
+ 	spin_lock_init(&priv->event_lock);
+ 	spin_lock_init(&priv->on_off_lock);
+ 	spin_lock_init(&priv->soc_wake_msg_lock);
+@@ -6893,7 +6893,7 @@
+ 	icnss_register_ims_service(priv);
+ 	INIT_LIST_HEAD(&priv->icnss_tcdev_list);
+ 
+-	printk_once(KERN_INFO "F6B3 icnss2=probe-ok\n");
++	pr_debug_once("F6B3 icnss2=probe-ok\n");
+ 	icnss_pr_info("Platform driver probed successfully\n");
+ 
+ 	return 0;

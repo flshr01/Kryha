@@ -1,0 +1,52 @@
+diff --git a/soc-repo/drivers/remoteproc/qcom_q6v5_pas.c b/soc-repo/drivers/remoteproc/qcom_q6v5_pas.c
+--- a/soc-repo/drivers/remoteproc/qcom_q6v5_pas.c
++++ b/soc-repo/drivers/remoteproc/qcom_q6v5_pas.c
+@@ -1511,6 +1511,36 @@
+ 	adsp_pds_disable(adsp, adsp->proxy_pds, adsp->proxy_pd_count);
+ }
+ 
++/* Keep the Cliffs 6.1 MPSS retry budget while the PAS bandwidth vote is held. */
++static noinline int adsp_shutdown_main_pas(struct qcom_adsp *adsp, int stop_rc)
++{
++	unsigned int retries = 0;
++	int ret;
++
++	ret = qcom_scm_pas_shutdown(adsp->pas_id);
++	if (!ret)
++		return 0;
++
++	if (adsp->pas_id != 4 ||
++	    !of_device_is_compatible(adsp->dev->of_node, "qcom,cliffs-modem-pas")) {
++		if (adsp->decrypt_shutdown)
++			return adsp_shutdown_poll_decrypt(adsp);
++		return ret;
++	}
++
++	dev_err(adsp->dev, "MPSS PAS %d first rc=%d stop_rc=%d sysmon_ack=%d\n",
++		adsp->pas_id, ret, stop_rc, qcom_sysmon_shutdown_acked(adsp->sysmon));
++	while (ret && retries < 50) {
++		msleep(100);
++		retries++;
++		ret = qcom_scm_pas_shutdown(adsp->pas_id);
++	}
++	dev_notice(adsp->dev, "MPSS PAS %d final rc=%d retries=%u\n",
++		   adsp->pas_id, ret, retries);
++
++	return ret;
++}
++
+ static int adsp_stop(struct rproc *rproc)
+ {
+ 	struct qcom_adsp *adsp = rproc->priv;
+@@ -1538,10 +1568,7 @@
+ 		dev_err(adsp->dev, "timed out on wait\n");
+ 
+ 	qcom_q6v5_pas_set_bw(&adsp->q6v5, UINT_MAX, UINT_MAX);
+-	ret = qcom_scm_pas_shutdown(adsp->pas_id);
+-	if (ret && adsp->decrypt_shutdown)
+-		ret = adsp_shutdown_poll_decrypt(adsp);
+-
++	ret = adsp_shutdown_main_pas(adsp, ret);
+ 	if (ret)
+ 		panic("Panicking, remoteproc %s failed to shutdown.\n", rproc->name);
+ 

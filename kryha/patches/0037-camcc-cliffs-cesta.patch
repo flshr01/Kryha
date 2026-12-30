@@ -1,0 +1,28 @@
+diff --git a/soc-repo/drivers/clk/qcom/camcc-cliffs.c b/soc-repo/drivers/clk/qcom/camcc-cliffs.c
+--- a/soc-repo/drivers/clk/qcom/camcc-cliffs.c
++++ b/soc-repo/drivers/clk/qcom/camcc-cliffs.c
+@@ -37,6 +37,15 @@
+ 
+ static struct clk_crm cam_crm = {
+ 	.name = "cam_crm",
++	.regs = {
++		.cfg_rcgr = 0x110,
++		.l_val = 0x138,
++		.curr_perf = 0x0c,
++	},
++	.offsets = {
++		.vcd = 0x200,
++		.level = 0x4,
++	},
+ };
+ 
+ enum {
+@@ -923,6 +932,8 @@
+ 	.clkr = {
+ 		.crm = &cam_crm,
+ 		.crm_vcd = 8,
++		.crm_base_node = 0,
++		.crm_num_node = 1,
+ 	},
+ 	.clkr.hw.init = &(const struct clk_init_data) {
+ 		.name = "cam_cc_camnoc_axi_rt_clk_src",

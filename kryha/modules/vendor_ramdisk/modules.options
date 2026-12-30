@@ -1,0 +1,1 @@
+options qcom_dload_mode mini_on_panic=1 mini_storage=1

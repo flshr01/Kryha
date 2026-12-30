@@ -1,0 +1,642 @@
+--- a/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/ipa.c
++++ b/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/ipa.c
+@@ -9122,7 +9122,6 @@
+ 		pr_info("IPA FW is already loaded\n");
+ 		/*uC is already loaded. Marking this as after SSR boot to avoid loading uc again*/
+ 		ipa3_ctx->uc_ctx.uc_loaded = true;
+-		pr_info_once("F6B5 ipa=uc_loaded event=3 loaded=1\n");
+ 	}
+ 
+ 	IPA_ACTIVE_CLIENTS_DEC_SIMPLE();
+--- a/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/ipa_dp.c
++++ b/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/ipa_dp.c
+@@ -1563,24 +1563,6 @@
+ };
+ #endif
+ 
+-/* Both first-fill helpers are void. Observe the actual queue result, not
+- * the later channel start result. Keep distinct samples for the two rings.
+- */
+-static void f6b5_replenish(struct ipa3_sys_context *sys, int count, int rc)
+-{
+-	static unsigned long seen;
+-	unsigned int coal;
+-
+-	if (!IPA_CLIENT_IS_WAN_CONS(sys->ep->client))
+-		return;
+-	coal = sys->ep->client == IPA_CLIENT_APPS_WAN_COAL_CONS;
+-	if (!test_bit(coal, &seen) && !test_and_set_bit(coal, &seen))
+-		pr_info("F6B5 ipa=replenish coal=%u count=%d rc=%d capacity=%u temp=%d static=%u\n",
+-			coal, count, rc, sys->repl ? sys->repl->capacity : 0,
+-			atomic_read(&ipa3_ctx->ipa_temp_pool_capacity),
+-			sys->page_recycle_repl ? sys->page_recycle_repl->capacity : 0);
+-}
+-
+ static void ipa3_abort_rx(struct ipa3_sys_context *sys, bool new_pages)
+ {
+ 	struct ipa3_rx_pkt_wrapper *pkt, *next;
+@@ -1663,11 +1645,6 @@
+ 		IPAERR("Invalid client.\n");
+ 		goto fail_gen;
+ 	}
+-
+-	if (IPA_CLIENT_IS_WAN_CONS(sys_in->client))
+-		pr_info_once("F6B5 ipa=pool ipa_hw_type=%d wan_common_page_pool=%d page=%d\n",
+-			     ipa3_ctx->ipa_hw_type, ipa3_ctx->wan_common_page_pool,
+-			     ipa3_ctx->ipa_wan_skb_page);
+ 
+ 	ep = &ipa3_ctx->ep[ipa_ep_idx];
+ 	if (ep->valid == 1) {
+@@ -3307,7 +3284,6 @@
+ 
+ 	/* start replenish only when buffers go lower than the threshold */
+ 	if (sys->rx_pool_sz - sys->len < IPA_REPL_XFER_THRESH) {
+-		f6b5_replenish(sys, 0, -EAGAIN);
+ 		return;
+ 	}
+ 	switch (sys->ep->client) {
+@@ -3373,7 +3349,6 @@
+ 			ret = gsi_queue_xfer(sys->ep->gsi_chan_hdl, idx,
+ 				gsi_xfer_elem_array, false);
+ 			if (ret != GSI_STATUS_SUCCESS) {
+-				f6b5_replenish(sys, rx_len_cached - idx - sys->len, ret);
+ 				/* we don't expect this will happen */
+ 				IPAERR("failed to provide buffer: %d\n", ret);
+ 				ipa_assert();
+@@ -3385,7 +3360,6 @@
+ 	/* only ring doorbell once here */
+ 	ret = gsi_queue_xfer(sys->ep->gsi_chan_hdl, idx,
+ 			gsi_xfer_elem_array, true);
+-	f6b5_replenish(sys, rx_len_cached - sys->len - (ret ? idx : 0), ret);
+ 	if (ret == GSI_STATUS_SUCCESS) {
+ 		/* ensure write is done before setting head index */
+ 		mb();
+@@ -3682,7 +3656,6 @@
+ 
+ 	/* start replenish only when buffers go lower than the threshold */
+ 	if (sys->rx_pool_sz - sys->len < IPA_REPL_XFER_THRESH) {
+-		f6b5_replenish(sys, 0, -EAGAIN);
+ 		return;
+ 	}
+ 
+@@ -3729,7 +3702,6 @@
+ 			ret = gsi_queue_xfer(sys->ep->gsi_chan_hdl, idx,
+ 				gsi_xfer_elem_array, false);
+ 			if (ret != GSI_STATUS_SUCCESS) {
+-				f6b5_replenish(sys, rx_len_cached - idx - sys->len, ret);
+ 				/* we don't expect this will happen */
+ 				IPAERR("failed to provide buffer: %d\n", ret);
+ 				WARN_ON(1);
+@@ -3747,7 +3719,6 @@
+ fail_kmem_cache_alloc:
+ 	/* Ensuring minimum buffers are submitted to HW */
+ 	if (rx_len_cached < IPA_REPL_XFER_THRESH) {
+-		f6b5_replenish(sys, 0, -ENOMEM);
+ 		queue_delayed_work(sys->wq, &sys->replenish_rx_work,
+ 				msecs_to_jiffies(1));
+ 		return;
+@@ -3756,7 +3727,6 @@
+ 	/* only ring doorbell once here */
+ 	ret = gsi_queue_xfer(sys->ep->gsi_chan_hdl, idx,
+ 		gsi_xfer_elem_array, true);
+-	f6b5_replenish(sys, rx_len_cached - sys->len - (ret ? idx : 0), ret);
+ 	if (ret == GSI_STATUS_SUCCESS) {
+ 		sys->len = rx_len_cached;
+ 	} else {
+@@ -6870,10 +6840,6 @@
+ 	sys = (struct ipa3_sys_context *)notify->chan_user_data;
+ 	if (atomic_read(&sys->ep->disconnect_in_progress))
+ 		return;
+-	if (IPA_CLIENT_IS_WAN_CONS(sys->ep->client))
+-		pr_info_once("F6B5 ipa=gsi_rx coal=%d event=%d\n",
+-			     sys->ep->client == IPA_CLIENT_APPS_WAN_COAL_CONS,
+-			     notify->evt_id);
+ 
+ 	/*
+ 	 * In suspend just before stopping the channel possible to receive
+@@ -7537,13 +7503,11 @@
+ 	int ret;
+ 	int cnt = 0;
+ 	int num = 0;
+-	int packets = 0;
+ 	int remain_aggr_weight;
+ 	int ipa_ep_idx;
+ 	struct ipa_active_client_logging_info log;
+ 	static struct gsi_chan_xfer_notify notify[IPA_WAN_NAPI_MAX_FRAMES];
+ 
+-	pr_info_once("F6B5 ipa=rx_poll weight=%d\n", weight);
+ 	IPA_ACTIVE_CLIENTS_PREP_SPECIAL(log, "NAPI");
+ 
+ 	if (clnt_hdl >= ipa3_ctx->ipa_num_pipes ||
+@@ -7606,7 +7570,6 @@
+ 			break;
+ 
+ 		trace_ipa3_napi_rx_poll_num(ep->client, num);
+-		packets += num;
+ 		ipa3_rx_napi_chain(ep->sys, notify, num);
+ 		remain_aggr_weight -= num;
+ 
+@@ -7649,7 +7612,6 @@
+ 	}
+ 	trace_ipa3_napi_poll_exit(ep->client);
+ out:
+-	pr_info_once("F6B5 ipa=rx_poll_exit packets=%d work=%d\n", packets, cnt);
+ 	return cnt;
+ }
+ 
+--- a/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/ipa_qmi_service.c
++++ b/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/ipa_qmi_service.c
+@@ -140,7 +140,6 @@
+ 			QMI_IPA_MASTER_DRIVER_INIT_COMPLETE_IND_MAX_MSG_LEN_V01,
+ 			ipa3_master_driver_init_complt_ind_msg_data_v01_ei,
+ 			&ind);
+-		pr_info_once("F6B5 ipa=qmi_ind event=1 rc=%d\n", rc);
+ 
+ 		if (rc < 0) {
+ 			IPAWANERR("send indication failed\n");
+@@ -785,9 +784,6 @@
+ 			&resp_desc, &resp,
+ 			QMI_SEND_REQ_TIMEOUT_MS);
+ 
+-	pr_info_once("F6B5 ipa=qmi_init rc=%d result=%d error=%d\n", rc,
+-		     rc < 0 ? -1 : (int)resp.resp.result,
+-		     rc < 0 ? -1 : (int)resp.resp.error);
+ 	if (rc < 0) {
+ 		IPAWANERR("QMI send Req %d failed, rc= %d\n",
+ 			QMI_IPA_INIT_MODEM_DRIVER_REQ_V01,
+@@ -2160,7 +2156,8 @@
+ 			QMI_IPA_MASTER_DRIVER_INIT_COMPLETE_IND_MAX_MSG_LEN_V01,
+ 			ipa3_master_driver_init_complt_ind_msg_data_v01_ei,
+ 			&ind);
+-		pr_info_once("F6B5 ipa=qmi_ind event=2 rc=%d\n", rc);
++		if (rc < 0)
++			pr_err_once("IPA master init indication failed: %d\n", rc);
+ 
+ 		IPAWANDBG("ipa_qmi_service_client good\n");
+ 	} else {
+@@ -3105,7 +3102,8 @@
+ 		IPA_ENDP_DESC_INDICATION_MSG_V01_MAX_MSG_LEN,
+ 		ipa_endp_desc_indication_msg_v01_ei,
+ 		req);
+-	pr_info_once("F6B5 ipa=qmi_ind event=3 rc=%d\n", rc);
++	if (rc < 0)
++		pr_err_once("IPA endpoint desc indication failed: %d\n", rc);
+ 	return rc;
+ }
+ 
+--- a/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/ipa_uc.c
++++ b/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/ipa_uc.c
+@@ -849,9 +849,6 @@
+ 
+ 	WARN_ON(private_data != ipa3_ctx);
+ 	IPA_ACTIVE_CLIENTS_INC_SIMPLE();
+-	pr_info_once("F6B5 ipa=uc op=%u loaded=%d\n",
+-		     ipa3_ctx->uc_ctx.uc_sram_mmio->responseOp,
+-		     ipa3_ctx->uc_ctx.uc_loaded);
+ 	IPADBG("uC rsp opcode=%u\n",
+ 			ipa3_ctx->uc_ctx.uc_sram_mmio->responseOp);
+ 
+@@ -891,7 +888,6 @@
+ 		mutex_lock(&uc_loaded_nb_lock);
+ 
+ 		ipa3_ctx->uc_ctx.uc_loaded = true;
+-		pr_info_once("F6B5 ipa=uc_loaded event=1 loaded=1\n");
+ 
+ 		if (ipa3_ctx->uc_ctx.ipa_use_uc_holb_monitor)
+ 			queue_work(ipa_uc_holb_wq, &ipa3_holb_enabled_work);
+@@ -1219,7 +1215,6 @@
+ 
+ 	IPA_ACTIVE_CLIENTS_INC_SIMPLE();
+ 	ipa3_ctx->uc_ctx.uc_loaded = true;
+-	pr_info_once("F6B5 ipa=uc_loaded event=2 loaded=1\n");
+ 	IPADBG("IPA uC loaded\n");
+ 
+ 	ipa3_proxy_clk_unvote();
+--- a/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/ipa_utils.c
++++ b/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/ipa_utils.c
+@@ -10556,12 +10556,6 @@
+ 		if (IPA_Q6_FNR_START_IDX * 16 + IPA_Q6_FNR_STATS_SIZE >
+ 		    IPA_MEM_PART(stats_fnr_size))
+ 			return -EINVAL;
+-
+-		pr_info_once("F6B5 ipa=sram uc=%u fnr=%u size=%u start=%d count=%d pdn=%u end=%u\n",
+-			     IPA_MEM_PART(uc_ofst), IPA_MEM_PART(stats_fnr_ofst),
+-			     IPA_MEM_PART(stats_fnr_size), IPA_Q6_FNR_START_IDX,
+-			     IPA_Q6_FNR_IDX_CNT, IPA_MEM_PART(pdn_config_size),
+-			     IPA_MEM_PART(end_ofst));
+ 		break;
+ 	case IPA_HW_None:
+ 	case IPA_HW_v1_0:
+--- a/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/rmnet_ctl_ipa.c
++++ b/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/rmnet_ctl_ipa.c
+@@ -214,7 +214,7 @@
+ }
+ EXPORT_SYMBOL(ipa_unregister_rmnet_ctl_cb);
+ 
+-static int __ipa3_setup_apps_low_lat_cons_pipe(bool rmnet_config,
++int ipa3_setup_apps_low_lat_cons_pipe(bool rmnet_config,
+ 	struct rmnet_ingress_param *ingress_param)
+ {
+ 	struct ipa_sys_connect_params *ipa_low_lat_ep_cfg;
+@@ -328,17 +328,7 @@
+ 	return 0;
+ }
+ 
+-int ipa3_setup_apps_low_lat_cons_pipe(bool rmnet_config,
+-	struct rmnet_ingress_param *ingress_param)
+-{
+-	int rc = __ipa3_setup_apps_low_lat_cons_pipe(rmnet_config, ingress_param);
+-
+-	pr_info_once("F6B5 ipa=ctl_cons hw=%d enabled=%d rc=%d\n",
+-		     ipa3_ctx->ipa_hw_type, ipa3_ctx->rmnet_ctl_enable, rc);
+-	return rc;
+-}
+-
+-static int __ipa3_setup_apps_low_lat_prod_pipe(bool rmnet_config,
++int ipa3_setup_apps_low_lat_prod_pipe(bool rmnet_config,
+ 	struct rmnet_egress_param *egress_param)
+ {
+ 	struct ipa_sys_connect_params *ipa_low_lat_ep_cfg;
+@@ -424,16 +414,6 @@
+ 	return 0;
+ }
+ 
+-int ipa3_setup_apps_low_lat_prod_pipe(bool rmnet_config,
+-	struct rmnet_egress_param *egress_param)
+-{
+-	int rc = __ipa3_setup_apps_low_lat_prod_pipe(rmnet_config, egress_param);
+-
+-	pr_info_once("F6B5 ipa=ctl_prod hw=%d enabled=%d rc=%d\n",
+-		     ipa3_ctx->ipa_hw_type, ipa3_ctx->rmnet_ctl_enable, rc);
+-	return rc;
+-}
+-
+ int ipa3_teardown_apps_low_lat_pipes(void)
+ {
+ 	int ret = 0;
+@@ -476,12 +456,6 @@
+ 		rmnet_ctl_ipa3_ctx->pipe_state &= ~IPA_RMNET_CTL_PIPE_TX_READY;
+ 	}
+ 	return ret;
+-}
+-
+-static void f6b5_ctl_tx(int rc)
+-{
+-	if (ipa3_ctx->ipa_hw_type == IPA_HW_v5_5)
+-		pr_info_once("F6B5 ipa=ctl_tx rc=%d\n", rc);
+ }
+ 
+ int ipa_rmnet_ctl_xmit(struct sk_buff *skb)
+@@ -572,7 +546,6 @@
+ 	 * IPA_CLIENT_Q6_WAN_CONS based on DMA settings
+ 	 */
+ 	ret = ipa_tx_dp(IPA_CLIENT_APPS_WAN_LOW_LAT_PROD, skb, &meta);
+-	f6b5_ctl_tx(ret);
+ 	if (ret) {
+ 		if (ret == -EPIPE) {
+ 			IPAERR("Low lat fatal: pipe is not valid\n");
+@@ -648,7 +621,6 @@
+ 		 * IPA_CLIENT_Q6_WAN_CONS based on DMA settings
+ 		 */
+ 		ret = ipa_tx_dp(IPA_CLIENT_APPS_WAN_LOW_LAT_PROD, skb, &meta);
+-		f6b5_ctl_tx(ret);
+ 		if (ret) {
+ 			if (ret == -EPIPE) {
+ 				/* try to drain skb from queue if pipe teardown */
+@@ -749,8 +721,6 @@
+ 	}
+ 	len = low_lat_data->len;
+ 	if (evt == IPA_RECEIVE) {
+-		if (ipa3_ctx->ipa_hw_type == IPA_HW_v5_5)
+-			pr_info_once("F6B5 ipa=ctl_rx\n");
+ 		IPADBG_LOW("Rx packet was received");
+ 		rx_notify_cb_rx_data = (void *)data;
+ 		if (rmnet_ctl_ipa3_ctx->cb_info.rx_notify_cb) {
+--- a/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/rmnet_ipa.c
++++ b/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/rmnet_ipa.c
+@@ -247,24 +245,6 @@
+  */
+ static bool prod_pipes_setup_complete;
+ static bool cons_pipes_setup_complete;
+-
+-/* Bounded diagnostics. One bit per ABI, direction, slot and endpoint type. */
+-static void f6b5_ep(bool v2, bool rx, u32 slot, u32 type, u32 status, int rc)
+-{
+-	static unsigned long seen[2][2];
+-	u32 limit = rx ? RMNET_INGRESS_MAX : RMNET_EGRESS_MAX;
+-
+-	if (slot >= limit)
+-		return;
+-	type = min(type, limit);
+-	if (!test_and_set_bit(slot * (limit + 1) + type, &seen[v2][rx]))
+-		pr_info("F6B5 ipa=ep v=%d rx=%d slot=%u type=%u status=%u rc=%d\n",
+-			v2 + 1, rx, slot, type, status, rc);
+-}
+-
+-static atomic_t f6b5_opens = ATOMIC_INIT(0);
+-static atomic_t f6b5_stops = ATOMIC_INIT(0);
+-static atomic_t f6b5_teardowns = ATOMIC_INIT(0);
+ 
+ /**
+  * ipa3_setup_a7_qmap_hdr() - Setup default a7 qmap hdr
+@@ -1344,7 +1324,6 @@
+ 		return;
+ 	}
+ 
+-	pr_info_once("F6B5 ipa=wan_tx_done\n");
+ 	wwan_ptr = netdev_priv(dev);
+ 	atomic_dec(&wwan_ptr->outstanding_pkts);
+ 	__netif_tx_lock_bh(netdev_get_tx_queue(dev, 0));
+@@ -1387,7 +1366,6 @@
+ 		int result = 0;
+ 		unsigned int packet_len = skb->len;
+ 
+-		pr_info_once("F6B5 ipa=wan_rx\n");
+ 		if (unlikely(!netif_running(dev) || !netif_device_present(dev))) {
+ 			dev->stats.rx_dropped++;
+ 			dev_kfree_skb_any(skb);
+@@ -1582,11 +1560,6 @@
+ 	}
+ 	ret = ipa_setup_sys_pipe(&rmnet_ipa3_ctx->ipa_to_apps_ep_cfg,
+ 		&rmnet_ipa3_ctx->ipa3_to_apps_hdl);
+-	f6b5_ep(false, true, 0, RMNET_INGRESS_DEFAULT, ret ?
+-		IPA_PIPE_SETUP_FAILURE : IPA_PIPE_SETUP_SUCCESS, ret);
+-	if (ingress_eps_mask & IPA_AP_INGRESS_EP_COALS)
+-		f6b5_ep(false, true, 1, RMNET_INGRESS_COALS, ret ?
+-			IPA_PIPE_SETUP_FAILURE : IPA_PIPE_SETUP_SUCCESS, ret);
+ 
+ 	if (ret) {
+ 		mutex_unlock(&rmnet_ipa3_ctx->pipe_handle_guard);
+@@ -1597,9 +1570,6 @@
+ 	if (ipa3_ctx->rmnet_ctl_enable) {
+ 		rmnet_config = false;
+ 		ret = ipa3_setup_apps_low_lat_cons_pipe(rmnet_config, NULL);
+-		f6b5_ep(false, true, 1 + !!(dev->features & NETIF_F_GRO_HW),
+-			RMNET_INGRESS_LOW_LAT_CTRL, ret ?
+-			IPA_PIPE_SETUP_FAILURE : IPA_PIPE_SETUP_SUCCESS, ret);
+ 		if (ret)
+ 			goto low_lat_fail;
+ 		ingress_eps_mask |= IPA_AP_INGRESS_EP_LOW_LAT;
+@@ -1611,12 +1581,10 @@
+ retry_routes:
+ 	/* construct default WAN RT tbl for IPACM */
+ 	ret = ipa3_setup_a7_qmap_hdr();
+-	pr_info_once("F6B5 ipa=qmap v=1 rc=%d\n", ret);
+ 	if (ret)
+ 		goto end;
+ 
+ 	ret = ipa3_setup_dflt_wan_rt_tables();
+-	pr_info_once("F6B5 ipa=wan_rt v=1 rc=%d\n", ret);
+ 	if (ret)
+ 		goto end;
+ 	rmnet_ipa3_ctx->wan_rt_table_setup = true;
+@@ -1624,7 +1592,8 @@
+ 	ind_rc = ipa_send_wan_pipe_ind_to_modem(ingress_eps_mask);
+ 	if (!ind_rc)
+ 		rmnet_ipa3_ctx->wan_ind_mask = ingress_eps_mask;
+-	pr_info_once("F6B5 ipa=qmi v=1 mask=%d rc=%d\n", ingress_eps_mask, ind_rc);
++	else
++		pr_err_once("IPA WAN pipe indication v1 failed: mask=%d rc=%d\n", ingress_eps_mask, ind_rc);
+ end:
+ 	if (ret)
+ 		IPAWANERR_RL("failed to configure ingress\n");
+@@ -1731,8 +1698,6 @@
+ 	}
+ 	rc = ipa_setup_sys_pipe(
+ 		ipa_wan_ep_cfg, &rmnet_ipa3_ctx->apps_to_ipa3_hdl);
+-	f6b5_ep(false, false, 0, RMNET_EGRESS_DEFAULT, rc ?
+-		IPA_PIPE_SETUP_FAILURE : IPA_PIPE_SETUP_SUCCESS, rc);
+ 	if (rc) {
+ 		IPAWANERR_RL("failed to setup egress endpoint\n");
+ 		mutex_unlock(&rmnet_ipa3_ctx->pipe_handle_guard);
+@@ -1743,8 +1708,6 @@
+ 	if (ipa3_ctx->rmnet_ctl_enable) {
+ 		rmnet_config = false;
+ 		rc = ipa3_setup_apps_low_lat_prod_pipe(rmnet_config, NULL);
+-		f6b5_ep(false, false, 1, RMNET_EGRESS_LOW_LAT_CTRL, rc ?
+-			IPA_PIPE_SETUP_FAILURE : IPA_PIPE_SETUP_SUCCESS, rc);
+ 		if (rc) {
+ 			IPAWANERR_RL("failed to setup egress low lat endpoint\n");
+ 			mutex_unlock(&rmnet_ipa3_ctx->pipe_handle_guard);
+@@ -1975,7 +1937,6 @@
+ 				p->pipe_setup_status = IPA_PIPE_SETUP_SUCCESS;
+ 			}
+ 		}
+-		f6b5_ep(true, true, i, type, p->pipe_setup_status, err);
+ 		if (err && (!bit || (bit & required)) && !rc)
+ 			rc = err;
+ 	}
+@@ -1995,12 +1956,10 @@
+ 		/* Retain a successful header across a retriable routing failure. */
+ 		if (!ctx->qmap_hdr_set) {
+ 			rc = ipa3_setup_a7_qmap_hdr();
+-			pr_info_once("F6B5 ipa=qmap v=2 rc=%d\n", rc);
+ 			if (rc)
+ 				goto out;
+ 		}
+ 		rc = ipa3_setup_dflt_wan_rt_tables();
+-		pr_info_once("F6B5 ipa=wan_rt v=2 rc=%d\n", rc);
+ 		if (rc)
+ 			goto out;
+ 		ctx->wan_rt_table_setup = true;
+@@ -2010,7 +1969,8 @@
+ 	if ((ctx->ingress_eps_mask & IPA_AP_INGRESS_EP_LOW_LAT_DATA) &&
+ 	    !ctx->ll_routes.installed) {
+ 		aux = ipa3_setup_low_lat_rt_rules();
+-		pr_info_once("F6B5 ipa=ll_rt rc=%d\n", aux);
++		if (aux < 0)
++			pr_err_once("IPA low latency route setup failed: %d\n", aux);
+ 	}
+ 	/* Only COAL and LL control have QMI descriptors. */
+ 	if (!ctx->wan_ind_mask ||
+@@ -2019,7 +1979,8 @@
+ 		aux = ipa_send_wan_pipe_ind_to_modem(ctx->ingress_eps_mask);
+ 		if (!aux)
+ 			ctx->wan_ind_mask = ctx->ingress_eps_mask;
+-		pr_info_once("F6B5 ipa=qmi v=2 mask=%d rc=%d\n", ctx->ingress_eps_mask, aux);
++		else
++			pr_err_once("IPA WAN pipe indication v2 failed: mask=%d rc=%d\n", ctx->ingress_eps_mask, aux);
+ 	}
+ out:
+ 	mutex_unlock(&ctx->pipe_handle_guard);
+@@ -2030,12 +1989,6 @@
+ {
+ 	int ret, j;
+ 
+-	atomic_inc(&f6b5_teardowns);
+-	pr_info_once("F6B5 ipa=teardown count=%d opens=%d stops=%d ssr=%d mask=%d cons=%d rt=%d\n",
+-		     atomic_read(&f6b5_teardowns), atomic_read(&f6b5_opens),
+-		     atomic_read(&f6b5_stops), atomic_read(&rmnet_ipa3_ctx->is_ssr),
+-		     rmnet_ipa3_ctx->ingress_eps_mask, cons_pipes_setup_complete,
+-		     rmnet_ipa3_ctx->wan_rt_table_setup);
+ 	mutex_lock(&rmnet_ipa3_ctx->pipe_handle_guard);
+ 	if (ipa3_ctx->rmnet_ctl_enable) {
+ 		ret = ipa3_teardown_apps_low_lat_pipes();
+@@ -2091,7 +2042,6 @@
+ 
+ 	if (copy_from_user(&req, u64_to_user_ptr(ioctl_ptr), sizeof(req)))
+ 		return -EFAULT;
+-	pr_info_once("F6B5 ipa=in_eps v=2 count=%u\n", req.number_of_eps);
+ 	if (!req.number_of_eps || req.number_of_eps > RMNET_INGRESS_MAX ||
+ 	    req.ingress_param_size != sizeof(*params))
+ 		return -EFAULT;
+@@ -2273,17 +2223,16 @@
+ 		}
+ 		if (!ret) {
+ 			p->pipe_setup_status = IPA_PIPE_SETUP_SUCCESS;
+ 			egress_pipe_status[type].ep_type = type;
+ 			egress_pipe_status[type].status = IPA_PIPE_SETUP_EXISTS;
+ 		}
+ report:
+-		f6b5_ep(true, false, i, type, p->pipe_setup_status, ret);
+ 		if (type == RMNET_EGRESS_DEFAULT && ret && !rc)
+ 			rc = ret;
+ 	}
+ 	prod_pipes_setup_complete =
+ 		egress_pipe_status[RMNET_EGRESS_DEFAULT].status == IPA_PIPE_SETUP_EXISTS;
+ 	rmnet_ipa3_ctx->egress_set = prod_pipes_setup_complete;
+ 	if (!prod_pipes_setup_complete && !rc)
+ 		rc = -EAGAIN;
+ 	mutex_unlock(&rmnet_ipa3_ctx->pipe_handle_guard);
+@@ -2307,7 +2254,6 @@
+ 
+ 	if (copy_from_user(&req, u64_to_user_ptr(ioctl_ptr), sizeof(req)))
+ 		return -EFAULT;
+-	pr_info_once("F6B5 ipa=out_eps v=2 count=%u\n", req.number_of_eps);
+ 	if (!req.number_of_eps || req.number_of_eps > RMNET_EGRESS_MAX ||
+ 	    req.egress_param_size != sizeof(*params))
+ 		return -EFAULT;
+@@ -2655,42 +2601,20 @@
+ 			mutex_unlock(&rmnet_ipa3_ctx->add_mux_channel_lock);
+ 			break;
+ 		case RMNET_IOCTL_SET_EGRESS_DATA_FORMAT:
+-			pr_info_once("F6B5 ipa=out_enter v=1 gro=%d mask=%d cons=%d rt=%d\n",
+-				     !!(dev->features & NETIF_F_GRO_HW),
+-				     READ_ONCE(rmnet_ipa3_ctx->ingress_eps_mask),
+-				     READ_ONCE(cons_pipes_setup_complete),
+-				     READ_ONCE(rmnet_ipa3_ctx->wan_rt_table_setup));
+-			pr_info_once("F6B5 ipa=out_eps v=1 count=%d\n",
+-				     1 + !!ipa3_ctx->rmnet_ctl_enable);
+ 			mutex_lock(&rmnet_ipa3_ctx->ioctl_guard);
+ 			if (rmnet_ipa3_ctx->removing || atomic_read(&rmnet_ipa3_ctx->is_ssr))
+ 				rc = -EAGAIN;
+ 			else
+ 				rc = handle3_egress_format(dev, &ext_ioctl_data);
+ 			mutex_unlock(&rmnet_ipa3_ctx->ioctl_guard);
+-			pr_info_once("F6B5 ipa=out_exit v=1 rc=%d mask=%d cons=%d rt=%d\n",
+-				     rc, READ_ONCE(rmnet_ipa3_ctx->ingress_eps_mask),
+-				     READ_ONCE(cons_pipes_setup_complete),
+-				     READ_ONCE(rmnet_ipa3_ctx->wan_rt_table_setup));
+ 			break;
+ 		case RMNET_IOCTL_SET_INGRESS_DATA_FORMAT:/*  Set IDF  */
+-			pr_info_once("F6B5 ipa=in_enter v=1 gro=%d mask=%d cons=%d rt=%d\n",
+-				     !!(dev->features & NETIF_F_GRO_HW),
+-				     READ_ONCE(rmnet_ipa3_ctx->ingress_eps_mask),
+-				     READ_ONCE(cons_pipes_setup_complete),
+-				     READ_ONCE(rmnet_ipa3_ctx->wan_rt_table_setup));
+-			pr_info_once("F6B5 ipa=in_eps v=1 count=%d\n",
+-				     1 + !!ipa3_ctx->rmnet_ctl_enable + !!(dev->features & NETIF_F_GRO_HW));
+ 			mutex_lock(&rmnet_ipa3_ctx->ioctl_guard);
+ 			if (rmnet_ipa3_ctx->removing || atomic_read(&rmnet_ipa3_ctx->is_ssr))
+ 				rc = -EAGAIN;
+ 			else
+ 				rc = handle3_ingress_format(dev, &ext_ioctl_data);
+ 			mutex_unlock(&rmnet_ipa3_ctx->ioctl_guard);
+-			pr_info_once("F6B5 ipa=in_exit v=1 rc=%d mask=%d cons=%d rt=%d\n",
+-				     rc, READ_ONCE(rmnet_ipa3_ctx->ingress_eps_mask),
+-				     READ_ONCE(cons_pipes_setup_complete),
+-				     READ_ONCE(rmnet_ipa3_ctx->wan_rt_table_setup));
+ 			break;
+ 		case RMNET_IOCTL_SET_XLAT_DEV_INFO:
+ 			wan_msg = kzalloc(sizeof(struct ipa_wan_msg),
+@@ -2854,38 +2778,20 @@
+ 		}
+ 		switch (ext_ioctl_v2_data.extended_v2_ioctl_type) {
+ 		case RMNET_IOCTL_SET_EGRESS_DATA_FORMAT_V2:
+-			pr_info_once("F6B5 ipa=out_enter v=2 gro=%d mask=%d cons=%d rt=%d\n",
+-				     !!(dev->features & NETIF_F_GRO_HW),
+-				     READ_ONCE(rmnet_ipa3_ctx->ingress_eps_mask),
+-				     READ_ONCE(cons_pipes_setup_complete),
+-				     READ_ONCE(rmnet_ipa3_ctx->wan_rt_table_setup));
+ 			if (ext_ioctl_v2_data.ioctl_data_size !=
+ 			    sizeof(struct egress_format_v2))
+ 				rc = -EFAULT;
+ 			else
+ 				rc = handle3_egress_format_v2(dev,
+ 						ext_ioctl_v2_data.ioctl_ptr);
+-			pr_info_once("F6B5 ipa=out_exit v=2 rc=%d mask=%d cons=%d rt=%d\n",
+-				     rc, READ_ONCE(rmnet_ipa3_ctx->ingress_eps_mask),
+-				     READ_ONCE(cons_pipes_setup_complete),
+-				     READ_ONCE(rmnet_ipa3_ctx->wan_rt_table_setup));
+ 			break;
+ 		case RMNET_IOCTL_SET_INGRESS_DATA_FORMAT_V2:
+-			pr_info_once("F6B5 ipa=in_enter v=2 gro=%d mask=%d cons=%d rt=%d\n",
+-				     !!(dev->features & NETIF_F_GRO_HW),
+-				     READ_ONCE(rmnet_ipa3_ctx->ingress_eps_mask),
+-				     READ_ONCE(cons_pipes_setup_complete),
+-				     READ_ONCE(rmnet_ipa3_ctx->wan_rt_table_setup));
+ 			if (ext_ioctl_v2_data.ioctl_data_size !=
+ 			    sizeof(struct ingress_format_v2))
+ 				rc = -EFAULT;
+ 			else
+ 				rc = handle3_ingress_format_v2(dev,
+ 						ext_ioctl_v2_data.ioctl_ptr);
+-			pr_info_once("F6B5 ipa=in_exit v=2 rc=%d mask=%d cons=%d rt=%d\n",
+-				     rc, READ_ONCE(rmnet_ipa3_ctx->ingress_eps_mask),
+-				     READ_ONCE(cons_pipes_setup_complete),
+-				     READ_ONCE(rmnet_ipa3_ctx->wan_rt_table_setup));
+ 			break;
+ 		default:
+ 			IPAWANERR_RL("%d is Unsupported extended ioctl v2\n",
+@@ -2950,18 +2856,7 @@
+ 
+ 	IPAWANDBG("[%s] wwan_open()\n", dev->name);
+ 	mutex_lock(&rmnet_ipa3_ctx->ioctl_guard);
+-	atomic_inc(&f6b5_opens);
+-	pr_info_once("F6B5 ipa=open count=%d stops=%d teardown=%d napi=%d\n",
+-		     atomic_read(&f6b5_opens), atomic_read(&f6b5_stops),
+-		     atomic_read(&f6b5_teardowns), ipa3_rmnet_res.ipa_napi_enable);
+-	if (atomic_read(&f6b5_stops))
+-		pr_info_once("F6B5 ipa=reopen count=%d stops=%d teardown=%d cons=%d rt=%d\n",
+-			     atomic_read(&f6b5_opens), atomic_read(&f6b5_stops),
+-			     atomic_read(&f6b5_teardowns), cons_pipes_setup_complete,
+-			     rmnet_ipa3_ctx->wan_rt_table_setup);
+ 	rc = __ipa_wwan_open(dev);
+-	pr_info_once("F6B5 ipa=open_exit rc=%d cons=%d rt=%d\n", rc,
+-		     cons_pipes_setup_complete, rmnet_ipa3_ctx->wan_rt_table_setup);
+ 	if (rc == 0)
+ 		netif_start_queue(dev);
+ 	mutex_unlock(&rmnet_ipa3_ctx->ioctl_guard);
+@@ -3006,11 +2901,6 @@
+ {
+ 	IPAWANDBG("[%s]\n", dev->name);
+ 	mutex_lock(&rmnet_ipa3_ctx->ioctl_guard);
+-	atomic_inc(&f6b5_stops);
+-	pr_info_once("F6B5 ipa=stop count=%d opens=%d teardown=%d ssr=%d cons=%d rt=%d\n",
+-		     atomic_read(&f6b5_stops), atomic_read(&f6b5_opens),
+-		     atomic_read(&f6b5_teardowns), atomic_read(&rmnet_ipa3_ctx->is_ssr),
+-		     cons_pipes_setup_complete, rmnet_ipa3_ctx->wan_rt_table_setup);
+ 	__ipa_wwan_close(dev);
+ 	netif_stop_queue(dev);
+ 	/* Link down does not end the modem session. Keep pipes, NAPI and
+@@ -6861,10 +6749,8 @@
+ {
+ 	int rcvd_pkts = 0;
+ 
+-	pr_info_once("F6B5 ipa=rmnet_poll budget=%d\n", budget);
+ 	rcvd_pkts = ipa3_rx_poll(rmnet_ipa3_ctx->ipa3_to_apps_hdl,
+ 					NAPI_WEIGHT);
+-	pr_info_once("F6B5 ipa=rmnet_poll_exit work=%d\n", rcvd_pkts);
+ 	IPAWANDBG_LOW("rcvd packets: %d\n", rcvd_pkts);
+ 	return rcvd_pkts;
+ }
+--- a/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/rmnet_ll_ipa.c
++++ b/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/rmnet_ll_ipa.c
+@@ -927,7 +927,6 @@
+ 	}
+ 	len = low_lat_data->len;
+ 	if (evt == IPA_RECEIVE) {
+-		pr_info_once("F6B5 ipa=ll_rx\n");
+ 		IPADBG_LOW("Rx packet was received");
+ 		rx_notify_cb_rx_data = (void *)data;
+ 		if (rmnet_ll_ipa3_ctx->cb_info.rx_notify_cb) {

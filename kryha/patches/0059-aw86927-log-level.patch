@@ -1,0 +1,57 @@
+--- a/soc-repo/vendor/haptics/drivers/input/misc/aw86927_haptic/aw86927.c
++++ b/soc-repo/vendor/haptics/drivers/input/misc/aw86927_haptic/aw86927.c
+@@ -255,11 +255,11 @@
+ 	while (cnt) {
+ 		ret = aw86927_is_enter_standby(aw86927);
+ 		if (!ret) {
+-			aw_info("%s: entered standby!\n", __func__);
++			aw_dbg("%s: entered standby!\n", __func__);
+ 			break;
+ 		}
+ 		cnt--;
+-		aw_info("%s: wait for standby\n", __func__);
++		aw_dbg("%s: wait for standby\n", __func__);
+ 
+ 		usleep_range(2000, 2500);
+ 	}
+@@ -1335,11 +1335,11 @@
+ static void aw86927_haptic_bst_mode_config(struct aw86927 *aw86927,
+ 					   unsigned char mode)
+ {
+-	aw_info("%s enter!\n", __func__);
++	aw_dbg("%s enter!\n", __func__);
+ 	aw86927->bst_mode = mode;
+ 	switch (mode) {
+ 	case AW86927_BST_MODE:
+-		aw_info("%s haptic bst mode = bst\n", __func__);
++		aw_dbg("%s haptic bst mode = bst\n", __func__);
+ 		aw86927_i2c_write_bits(aw86927, AW86927_REG_PLAYCFG1,
+ 				       AW86927_BIT_PLAYCFG1_BST_MODE_MASK,
+ 				       AW86927_BIT_PLAYCFG1_BST_MODE);
+@@ -1509,7 +1509,7 @@
+ static int aw86927_haptic_set_wav_seq(struct aw86927 *aw86927,
+ 				      unsigned char wav, unsigned char seq)
+ {
+-	aw_info("%s enter!\n", __func__);
++	aw_dbg("%s enter!\n", __func__);
+ 	aw86927_i2c_write(aw86927, AW86927_REG_WAVCFG1 + wav, seq);
+ 	return 0;
+ }
+@@ -1527,7 +1527,7 @@
+ {
+ 	unsigned char tmp = 0;
+ 
+-	aw_info("%s enter!\n", __func__);
++	aw_dbg("%s enter!\n", __func__);
+ 	if (wav % 2) {
+ 		tmp = loop << 0;
+ 		aw86927_i2c_write_bits(aw86927, AW86927_REG_WAVCFG9 + (wav / 2),
+@@ -1650,7 +1650,7 @@
+ {
+ 	int ret = 0;
+ 
+-	aw_info("%s enter\n", __func__);
++	aw_dbg("%s enter\n", __func__);
+ 	aw86927->play_mode = AW86927_STANDBY_MODE;
+ 
+ 	aw86927_i2c_write(aw86927, AW86927_REG_PLAYCFG4,

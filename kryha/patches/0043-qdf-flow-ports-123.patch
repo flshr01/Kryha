@@ -1,0 +1,14 @@
+diff --git a/soc-repo/vendor/wlan/qca-wifi-host-cmn/qdf/linux/src/i_qdf_nbuf.h b/soc-repo/vendor/wlan/qca-wifi-host-cmn/qdf/linux/src/i_qdf_nbuf.h
+--- a/soc-repo/vendor/wlan/qca-wifi-host-cmn/qdf/linux/src/i_qdf_nbuf.h
++++ b/soc-repo/vendor/wlan/qca-wifi-host-cmn/qdf/linux/src/i_qdf_nbuf.h
+@@ -2055,7 +2055,9 @@ static inline void __qdf_flow_get_ipv6_dst_addr(struct flow_keys *flow,
+ 	memcpy(buf, &flow->addrs.v6addrs.dst, sizeof(flow->addrs.v6addrs.dst));
+ }
+ 
+-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 15, 0))
++/* ACK 6.12.123 backports the five-argument helper. 6.12.122 does not. */
++#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 15, 0)) || \
++	(LINUX_VERSION_CODE == KERNEL_VERSION(6, 12, 123))
+ /**
+  * __qdf_nbuf_flow_get_ports() - extract the upper layer ports
+  * @skb: Pointer to network buffer

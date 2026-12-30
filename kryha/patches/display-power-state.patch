@@ -1,0 +1,19 @@
+diff --git a/soc-repo/vendor/f6display/msm/dsi/dsi_panel.c b/soc-repo/vendor/f6display/msm/dsi/dsi_panel.c
+--- a/soc-repo/vendor/f6display/msm/dsi/dsi_panel.c
++++ b/soc-repo/vendor/f6display/msm/dsi/dsi_panel.c
+@@ -15,6 +15,7 @@
+ #include <linux/of.h>
+ #include <linux/of_gpio.h>
+ #include <linux/pwm.h>
++#include <linux/soc/qcom/panel_event_state.h>
+ #include <linux/string.h>
+ #include <video/mipi_display.h>
+ #include <linux/jiffies.h>
+@@ -5071,6 +5072,7 @@
+ void dsi_panel_put(struct dsi_panel *panel)
+ {
+ 	drm_panel_remove(&panel->drm_panel);
++	panel_event_notifier_forget_panel(&panel->drm_panel);
+ 
+ 	/* free resources allocated for ESD check */
+ 	dsi_panel_esd_config_deinit(&panel->esd_config);

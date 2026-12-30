@@ -1,0 +1,5 @@
+# Preserve context lines and indentation in unified diffs.
+patches/*.patch -whitespace
+# Keep imported driver sources and module lists byte for byte.
+ports/** -text -whitespace
+modules/** -text -whitespace

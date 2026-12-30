@@ -1,0 +1,23 @@
+--- a/soc-repo/drivers/power/reset/qcom-dload-mode.c
++++ b/soc-repo/drivers/power/reset/qcom-dload-mode.c
+@@ -70,6 +70,10 @@
+ static bool mini_storage;
+ module_param(mini_storage, bool, 0444);
+ MODULE_PARM_DESC(mini_storage, "B3: select storage for MINI on normal peridot boots only");
++/* Opt in at module insertion for the first 120 seconds of normal boot. */
++static bool trace_modules;
++module_param(trace_modules, bool, 0444);
++MODULE_PARM_DESC(trace_modules, "Log Peridot module transitions during early boot");
+ static bool peridot_veto;
+ static enum qcom_download_mode current_download_mode = QCOM_DOWNLOAD_NODUMP;
+ static enum qcom_download_mode dump_mode = QCOM_DOWNLOAD_FULLDUMP;
+@@ -664,7 +668,8 @@
+ 	 * -ENODATA also covers recovery/charger and unrecognised boots.
+ 	 * Logging only, independent of MINI eligibility or storage routing.
+ 	 */
+-	if (poweroff->peridot && peridot_bootlog_status() != -ENODATA) {
++	if (poweroff->peridot && trace_modules &&
++	    peridot_bootlog_status() != -ENODATA) {
+ 		poweroff->module_nb.notifier_call = peridot_mod_event;
+ 		ret = register_module_notifier(&poweroff->module_nb);
+ 		if (ret)

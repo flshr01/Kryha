@@ -1,0 +1,230 @@
+/lib/modules/adsp_loader_dlkm.ko: /lib/modules/spf_core_dlkm.ko /lib/modules/gpr_dlkm.ko /lib/modules/snd_event_dlkm.ko /lib/modules/q6_notifier_dlkm.ko /lib/modules/q6_pdr_dlkm.ko /lib/modules/pdr_interface.ko /lib/modules/qcom_pdr_msg.ko /lib/modules/qmi_helpers.ko /lib/modules/rproc_qcom_common.ko /lib/modules/qcom_smd.ko /lib/modules/qcom_glink_smem.ko /lib/modules/qcom_glink.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/debug_symbol.ko /lib/modules/smem.ko
+/lib/modules/adsp_sleepmon.ko: /lib/modules/qcom_q6v5_pas.ko /lib/modules/qcom_pil_info.ko /lib/modules/mdt_loader.ko /lib/modules/qcom_ramdump.ko /lib/modules/qcom_q6v5.ko /lib/modules/qcom_sysmon.ko /lib/modules/qmi_helpers.ko /lib/modules/qcom_aoss.ko /lib/modules/qcom-scm.ko /lib/modules/rproc_qcom_common.ko /lib/modules/qcom_smd.ko /lib/modules/qcom_glink_smem.ko /lib/modules/qcom_glink.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/debug_symbol.ko /lib/modules/smem.ko
+/lib/modules/altmode-glink.ko: /lib/modules/qti_pmic_glink.ko /lib/modules/pdr_interface.ko /lib/modules/qcom_pdr_msg.ko /lib/modules/qmi_helpers.ko /lib/modules/rproc_qcom_common.ko /lib/modules/qcom_smd.ko /lib/modules/qcom_glink_smem.ko /lib/modules/qcom_glink.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/arm_smmu.ko: /lib/modules/iommu-logger.ko /lib/modules/qcom_iommu_util.ko /lib/modules/qcom-scm.ko
+/lib/modules/aw8697_haptic.ko:
+/lib/modules/bam_dma.ko: /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/bcl_pmic5.ko: /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/bcl_soc.ko:
+/lib/modules/block2mtd.ko: /lib/modules/mtd.ko
+/lib/modules/boot_stats.ko:
+/lib/modules/bwmon.ko: /lib/modules/sched-walt.ko /lib/modules/socinfo.ko /lib/modules/qcom-dcvs.ko /lib/modules/dcvs_fp.ko /lib/modules/qcom_rpmh.ko /lib/modules/crm.ko /lib/modules/cmd-db.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/c1dcvs_scmi_v2.ko: /lib/modules/qcom_scmi_client.ko
+/lib/modules/camcc-cliffs.ko: /lib/modules/clk-qcom.ko /lib/modules/icc-clk.ko /lib/modules/crm.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko /lib/modules/gdsc-regulator.ko /lib/modules/debug-regulator.ko /lib/modules/proxy-consumer.ko
+/lib/modules/cdsprm.ko:
+/lib/modules/charger-ulog-glink.ko: /lib/modules/qti_pmic_glink.ko /lib/modules/pdr_interface.ko /lib/modules/qcom_pdr_msg.ko /lib/modules/qmi_helpers.ko /lib/modules/rproc_qcom_common.ko /lib/modules/qcom_smd.ko /lib/modules/qcom_glink_smem.ko /lib/modules/qcom_glink.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/chipreg.ko:
+/lib/modules/clk-dummy.ko: /lib/modules/clk-qcom.ko /lib/modules/icc-clk.ko /lib/modules/crm.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko /lib/modules/gdsc-regulator.ko /lib/modules/debug-regulator.ko /lib/modules/proxy-consumer.ko
+/lib/modules/clk-qcom.ko: /lib/modules/icc-clk.ko /lib/modules/crm.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko /lib/modules/gdsc-regulator.ko /lib/modules/debug-regulator.ko /lib/modules/proxy-consumer.ko
+/lib/modules/clk-rpmh.ko: /lib/modules/clk-qcom.ko /lib/modules/icc-clk.ko /lib/modules/gdsc-regulator.ko /lib/modules/debug-regulator.ko /lib/modules/proxy-consumer.ko /lib/modules/qcom_rpmh.ko /lib/modules/crm.ko /lib/modules/cmd-db.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/cmd-db.ko:
+/lib/modules/cpu_hotplug.ko:
+/lib/modules/cpu_phys_log_map.ko:
+/lib/modules/cpu_voltage_cooling.ko:
+/lib/modules/cpucp_log.ko: /lib/modules/qcom_scmi_client.ko
+/lib/modules/cpufreq_stats_scmi_v2.ko: /lib/modules/qcom_scmi_client.ko
+/lib/modules/crc-itu-t.ko:
+/lib/modules/crm.ko: /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/dcvs_fp.ko: /lib/modules/qcom_rpmh.ko /lib/modules/crm.ko /lib/modules/cmd-db.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/ddr_cdev.ko:
+/lib/modules/debug-regulator.ko:
+/lib/modules/debug_symbol.ko:
+/lib/modules/deferred-free-helper.ko:
+/lib/modules/dispcc-pineapple.ko: /lib/modules/clk-qcom.ko /lib/modules/icc-clk.ko /lib/modules/crm.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko /lib/modules/gdsc-regulator.ko /lib/modules/debug-regulator.ko /lib/modules/proxy-consumer.ko
+/lib/modules/dwc3-msm.ko: /lib/modules/wcd_usbss_i2c.ko /lib/modules/qti-regmap-debugfs.ko /lib/modules/clk-qcom.ko /lib/modules/icc-clk.ko /lib/modules/crm.ko /lib/modules/gdsc-regulator.ko /lib/modules/debug-regulator.ko /lib/modules/proxy-consumer.ko /lib/modules/repeater.ko /lib/modules/redriver.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/dynpf_scmi.ko: /lib/modules/qcom_scmi_client.ko
+/lib/modules/eud.ko: /lib/modules/qcom-scm.ko
+/lib/modules/focaltech_3683g.ko: /lib/modules/xiaomi_touch.ko /lib/modules/panel_event_notifier.ko
+/lib/modules/fsa4480_i2c.ko: /lib/modules/qti-regmap-debugfs.ko
+/lib/modules/gcc-cliffs.ko: /lib/modules/clk-qcom.ko /lib/modules/icc-clk.ko /lib/modules/crm.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko /lib/modules/gdsc-regulator.ko /lib/modules/debug-regulator.ko /lib/modules/proxy-consumer.ko
+/lib/modules/gdsc-regulator.ko: /lib/modules/debug-regulator.ko /lib/modules/proxy-consumer.ko
+/lib/modules/gh_arm_drv.ko:
+/lib/modules/gh_dbl.ko:
+/lib/modules/gh_irq_lend.ko: /lib/modules/gunyah_loader.ko /lib/modules/mdt_loader.ko /lib/modules/gh_rm_drv.ko /lib/modules/secure_buffer.ko /lib/modules/qcom-scm.ko /lib/modules/gh_msgq.ko /lib/modules/gh_dbl.ko /lib/modules/gh_arm_drv.ko
+/lib/modules/gh_mem_notifier.ko: /lib/modules/gh_rm_drv.ko /lib/modules/secure_buffer.ko /lib/modules/qcom-scm.ko /lib/modules/gh_msgq.ko /lib/modules/gh_dbl.ko /lib/modules/gh_arm_drv.ko
+/lib/modules/gh_msgq.ko:
+/lib/modules/gh_panic_notifier.ko: /lib/modules/gunyah_loader.ko /lib/modules/mdt_loader.ko /lib/modules/gh_rm_drv.ko /lib/modules/secure_buffer.ko /lib/modules/qcom-scm.ko /lib/modules/gh_msgq.ko /lib/modules/gh_arm_drv.ko /lib/modules/gh_dbl.ko
+/lib/modules/gh_rm_drv.ko: /lib/modules/secure_buffer.ko /lib/modules/qcom-scm.ko /lib/modules/gh_msgq.ko /lib/modules/gh_dbl.ko /lib/modules/gh_arm_drv.ko
+/lib/modules/gh_tlmm_vm_mem_access.ko: /lib/modules/gunyah_loader.ko /lib/modules/mdt_loader.ko /lib/modules/gh_mem_notifier.ko /lib/modules/gh_rm_drv.ko /lib/modules/secure_buffer.ko /lib/modules/gh_msgq.ko /lib/modules/gh_dbl.ko /lib/modules/gh_arm_drv.ko /lib/modules/pinctrl-msm.ko /lib/modules/qcom-scm.ko
+/lib/modules/gh_virt_wdt.ko: /lib/modules/qcom_wdt_core.ko /lib/modules/qcom-scm.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/gic_intr_routing.ko: /lib/modules/qcom-scm.ko /lib/modules/cpu_phys_log_map.ko
+/lib/modules/glink_pkt.ko: /lib/modules/qcom_glink.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/glink_probe.ko: /lib/modules/rproc_qcom_common.ko /lib/modules/qcom_smd.ko /lib/modules/qcom_glink_smem.ko /lib/modules/qcom_glink.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/goodix_ts.ko: /lib/modules/xiaomi_touch.ko /lib/modules/qts.ko /lib/modules/gh_irq_lend.ko /lib/modules/gunyah_loader.ko /lib/modules/mdt_loader.ko /lib/modules/gh_mem_notifier.ko /lib/modules/gh_rm_drv.ko /lib/modules/secure_buffer.ko /lib/modules/gh_msgq.ko /lib/modules/gh_dbl.ko /lib/modules/gh_arm_drv.ko /lib/modules/pinctrl-msm.ko /lib/modules/qcom-scm.ko /lib/modules/panel_event_notifier.ko
+/lib/modules/gpr_dlkm.ko: /lib/modules/snd_event_dlkm.ko /lib/modules/q6_notifier_dlkm.ko /lib/modules/rproc_qcom_common.ko /lib/modules/qcom_smd.ko /lib/modules/qcom_glink_smem.ko /lib/modules/qcom_glink.ko /lib/modules/q6_pdr_dlkm.ko /lib/modules/pdr_interface.ko /lib/modules/qcom_pdr_msg.ko /lib/modules/qmi_helpers.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/gpucc-cliffs.ko: /lib/modules/clk-qcom.ko /lib/modules/icc-clk.ko /lib/modules/crm.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko /lib/modules/gdsc-regulator.ko /lib/modules/debug-regulator.ko /lib/modules/proxy-consumer.ko
+/lib/modules/gunyah_loader.ko: /lib/modules/mdt_loader.ko /lib/modules/gh_rm_drv.ko /lib/modules/secure_buffer.ko /lib/modules/qcom-scm.ko /lib/modules/gh_msgq.ko /lib/modules/gh_dbl.ko /lib/modules/gh_arm_drv.ko
+/lib/modules/gunyah_qcom.ko: /lib/modules/qcom-scm.ko
+/lib/modules/hdcp_qseecom_dlkm.ko: /lib/modules/smcinvoke_dlkm.ko /lib/modules/qseecom_proxy.ko /lib/modules/mem_buf_dev.ko /lib/modules/gh_mem_notifier.ko /lib/modules/gh_rm_drv.ko /lib/modules/gh_msgq.ko /lib/modules/gh_dbl.ko /lib/modules/gh_arm_drv.ko /lib/modules/secure_buffer.ko /lib/modules/qcom-scm.ko
+/lib/modules/heap_mem_ext_v01.ko: /lib/modules/qmi_helpers.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/hwid.ko:
+/lib/modules/hwmon.ko:
+/lib/modules/i2c-msm-geni.ko: /lib/modules/msm_gpi.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/i3c-master-msm-geni.ko: /lib/modules/pinctrl-msm.ko /lib/modules/qcom-scm.ko /lib/modules/msm_gpi.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/icc-bcm-voter.ko: /lib/modules/qcom_rpmh.ko /lib/modules/cmd-db.ko /lib/modules/crm.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/icc-clk.ko:
+/lib/modules/icc-debug.ko:
+/lib/modules/icc-rpmh.ko: /lib/modules/socinfo.ko /lib/modules/icc-debug.ko /lib/modules/icc-bcm-voter.ko /lib/modules/qcom_rpmh.ko /lib/modules/cmd-db.ko /lib/modules/crm.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/iommu-logger.ko:
+/lib/modules/ir-spi.ko:
+/lib/modules/leds-qti-flash.ko: /lib/modules/qti_battery_charger.ko /lib/modules/panel_event_notifier.ko /lib/modules/qti_pmic_glink.ko /lib/modules/pdr_interface.ko /lib/modules/qcom_pdr_msg.ko /lib/modules/qmi_helpers.ko /lib/modules/rproc_qcom_common.ko /lib/modules/qcom_smd.ko /lib/modules/qcom_glink_smem.ko /lib/modules/qcom_glink.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/leds_qti_tri_led.ko: /lib/modules/pwm_qti_lpg.ko
+/lib/modules/llcc-qcom.ko: /lib/modules/socinfo.ko /lib/modules/smem.ko
+/lib/modules/mdt_loader.ko: /lib/modules/qcom-scm.ko
+/lib/modules/mem_buf.ko: /lib/modules/mem_buf_msgq.ko /lib/modules/gunyah_loader.ko /lib/modules/mdt_loader.ko /lib/modules/mem_buf_dev.ko /lib/modules/gh_mem_notifier.ko /lib/modules/gh_rm_drv.ko /lib/modules/gh_msgq.ko /lib/modules/gh_dbl.ko /lib/modules/gh_arm_drv.ko /lib/modules/secure_buffer.ko /lib/modules/qcom-scm.ko
+/lib/modules/mem_buf_dev.ko: /lib/modules/gh_mem_notifier.ko /lib/modules/gh_rm_drv.ko /lib/modules/gh_msgq.ko /lib/modules/gh_dbl.ko /lib/modules/gh_arm_drv.ko /lib/modules/secure_buffer.ko /lib/modules/qcom-scm.ko
+/lib/modules/mem_buf_msgq.ko: /lib/modules/mem_buf_dev.ko /lib/modules/gh_mem_notifier.ko /lib/modules/gh_rm_drv.ko /lib/modules/gh_msgq.ko /lib/modules/gh_dbl.ko /lib/modules/gh_arm_drv.ko /lib/modules/secure_buffer.ko /lib/modules/qcom-scm.ko
+/lib/modules/memlat.ko: /lib/modules/qcom-pmu-lib.ko /lib/modules/qcom_llcc_pmu.ko /lib/modules/qcom-dcvs.ko /lib/modules/dcvs_fp.ko /lib/modules/qcom_rpmh.ko /lib/modules/crm.ko /lib/modules/cmd-db.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko /lib/modules/cpu_phys_log_map.ko /lib/modules/qcom_scmi_client.ko
+/lib/modules/mi_fp.ko: /lib/modules/panel_event_notifier.ko
+/lib/modules/mi_thermal_interface.ko: /lib/modules/panel_event_notifier.ko
+/lib/modules/minidump.ko: /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/mpam.ko: /lib/modules/qcom_scmi_client.ko
+/lib/modules/msm_dma_iommu_mapping.ko:
+/lib/modules/msm_drm.ko: /lib/modules/pm8941-pwrkey.ko /lib/modules/msm_dma_iommu_mapping.ko /lib/modules/qcom_iommu_util.ko /lib/modules/qcom_rpmh.ko /lib/modules/cmd-db.ko /lib/modules/msm-mmrm.ko /lib/modules/spmi-pmic-arb.ko /lib/modules/pinctrl-msm.ko /lib/modules/qcom_va_minidump.ko /lib/modules/panel_event_notifier.ko /lib/modules/llcc-qcom.ko /lib/modules/socinfo.ko /lib/modules/msm_hw_fence.ko /lib/modules/sync_fence.ko /lib/modules/msm_ext_display.ko /lib/modules/dwc3-msm.ko /lib/modules/wcd_usbss_i2c.ko /lib/modules/qti-regmap-debugfs.ko /lib/modules/clk-qcom.ko /lib/modules/icc-clk.ko /lib/modules/crm.ko /lib/modules/gdsc-regulator.ko /lib/modules/debug-regulator.ko /lib/modules/proxy-consumer.ko /lib/modules/repeater.ko /lib/modules/redriver.ko /lib/modules/altmode-glink.ko /lib/modules/qti_pmic_glink.ko /lib/modules/pdr_interface.ko /lib/modules/qcom_pdr_msg.ko /lib/modules/qmi_helpers.ko /lib/modules/rproc_qcom_common.ko /lib/modules/qcom_smd.ko /lib/modules/qcom_glink_smem.ko /lib/modules/qcom_glink.ko /lib/modules/gh_irq_lend.ko /lib/modules/gunyah_loader.ko /lib/modules/mdt_loader.ko /lib/modules/hdcp_qseecom_dlkm.ko /lib/modules/smcinvoke_dlkm.ko /lib/modules/qseecom_proxy.ko /lib/modules/mem_buf_dev.ko /lib/modules/gh_mem_notifier.ko /lib/modules/gh_rm_drv.ko /lib/modules/gh_msgq.ko /lib/modules/gh_dbl.ko /lib/modules/gh_arm_drv.ko /lib/modules/secure_buffer.ko /lib/modules/qcom-scm.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/msm_ext_display.ko:
+/lib/modules/msm_geni_serial.ko: /lib/modules/msm_gpi.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/msm_gpi.ko: /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/msm_hw_fence.ko: /lib/modules/gh_rm_drv.ko /lib/modules/secure_buffer.ko /lib/modules/qcom-scm.ko /lib/modules/gh_msgq.ko /lib/modules/gh_arm_drv.ko /lib/modules/gh_dbl.ko /lib/modules/rproc_qcom_common.ko /lib/modules/qcom_smd.ko /lib/modules/qcom_glink_smem.ko /lib/modules/qcom_glink.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/debug_symbol.ko /lib/modules/smem.ko
+/lib/modules/msm_lmh_dcvs.ko:
+/lib/modules/msm_memshare.ko: /lib/modules/qcom_ramdump.ko /lib/modules/heap_mem_ext_v01.ko /lib/modules/qcom-scm.ko /lib/modules/qmi_helpers.ko /lib/modules/rproc_qcom_common.ko /lib/modules/qcom_smd.ko /lib/modules/qcom_glink_smem.ko /lib/modules/qcom_glink.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/debug_symbol.ko /lib/modules/smem.ko
+/lib/modules/msm-mmrm.ko: /lib/modules/clk-qcom.ko /lib/modules/icc-clk.ko /lib/modules/crm.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko /lib/modules/gdsc-regulator.ko /lib/modules/debug-regulator.ko /lib/modules/proxy-consumer.ko
+/lib/modules/msm_performance.ko: /lib/modules/sched-walt.ko /lib/modules/socinfo.ko /lib/modules/smem.ko /lib/modules/qcom-pmu-lib.ko /lib/modules/qcom_llcc_pmu.ko /lib/modules/qcom_scmi_client.ko /lib/modules/cpu_phys_log_map.ko
+/lib/modules/msm_qmp.ko: /lib/modules/qcom_aoss.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/msm_sharedmem.ko: /lib/modules/qcom-scm.ko
+/lib/modules/msm_show_resume_irq.ko:
+/lib/modules/msm_sysstats.ko: /lib/modules/qcom_dma_heaps.ko /lib/modules/deferred-free-helper.ko /lib/modules/msm_dma_iommu_mapping.ko /lib/modules/mem_buf_dev.ko /lib/modules/gh_mem_notifier.ko /lib/modules/gh_rm_drv.ko /lib/modules/gh_msgq.ko /lib/modules/gh_dbl.ko /lib/modules/gh_arm_drv.ko /lib/modules/secure_buffer.ko /lib/modules/qcom-scm.ko
+/lib/modules/mtd.ko:
+/lib/modules/mtd_blkdevs.ko: /lib/modules/mtd.ko
+/lib/modules/mtdblock.ko: /lib/modules/mtd_blkdevs.ko /lib/modules/mtd.ko
+/lib/modules/mtdoops.ko: /lib/modules/mtd.ko
+/lib/modules/nvmem_qcom-spmi-sdam.ko:
+/lib/modules/nvmem_qfprom.ko:
+/lib/modules/ofpart.ko: /lib/modules/mtd.ko
+/lib/modules/panel_event_notifier.ko:
+/lib/modules/pcie-pdc.ko:
+/lib/modules/pdr_interface.ko: /lib/modules/qcom_pdr_msg.ko /lib/modules/qmi_helpers.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/phy-generic.ko:
+/lib/modules/phy-msm-snps-eusb2.ko: /lib/modules/qcom-scm.ko /lib/modules/repeater.ko
+/lib/modules/phy-msm-ssusb-qmp.ko:
+/lib/modules/phy-qcom-ufs.ko:
+/lib/modules/phy-qcom-ufs-qmp-v4-pineapple.ko: /lib/modules/phy-qcom-ufs.ko
+/lib/modules/pinctrl-cliffs.ko: /lib/modules/pinctrl-msm.ko /lib/modules/qcom-scm.ko
+/lib/modules/pinctrl-msm.ko: /lib/modules/qcom-scm.ko
+/lib/modules/pinctrl-spmi-gpio.ko:
+/lib/modules/pinctrl-spmi-mpp.ko:
+/lib/modules/pm8941-pwrkey.ko:
+/lib/modules/pmic-glink-debug.ko: /lib/modules/qti_pmic_glink.ko /lib/modules/pdr_interface.ko /lib/modules/qcom_pdr_msg.ko /lib/modules/qmi_helpers.ko /lib/modules/rproc_qcom_common.ko /lib/modules/qcom_smd.ko /lib/modules/qcom_glink_smem.ko /lib/modules/qcom_glink.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/pmic-pon-log.ko: /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/proxy-consumer.ko:
+/lib/modules/pwm_qti_lpg.ko:
+/lib/modules/q6_notifier_dlkm.ko: /lib/modules/rproc_qcom_common.ko /lib/modules/qcom_smd.ko /lib/modules/qcom_glink_smem.ko /lib/modules/qcom_glink.ko /lib/modules/q6_pdr_dlkm.ko /lib/modules/pdr_interface.ko /lib/modules/qcom_pdr_msg.ko /lib/modules/qmi_helpers.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/q6_pdr_dlkm.ko: /lib/modules/pdr_interface.ko /lib/modules/qcom_pdr_msg.ko /lib/modules/qmi_helpers.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/qcom_aoss.ko: /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/qcom_cpu_vendor_hooks.ko: /lib/modules/debug_symbol.ko
+/lib/modules/qcom_cpucp.ko:
+/lib/modules/qcom-cpufreq-hw.ko:
+/lib/modules/qcom-cpufreq-hw-debug.ko:
+/lib/modules/qcom_cpuss_sleep_stats.ko: /lib/modules/qcom-scm.ko
+/lib/modules/qcom-dcvs.ko: /lib/modules/dcvs_fp.ko /lib/modules/qcom_rpmh.ko /lib/modules/crm.ko /lib/modules/cmd-db.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/qcom-dload-mode.ko: /lib/modules/qcom-scm.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/qcom_dma_heaps.ko: /lib/modules/deferred-free-helper.ko /lib/modules/msm_dma_iommu_mapping.ko /lib/modules/mem_buf_dev.ko /lib/modules/gh_mem_notifier.ko /lib/modules/gh_rm_drv.ko /lib/modules/gh_msgq.ko /lib/modules/gh_dbl.ko /lib/modules/gh_arm_drv.ko /lib/modules/secure_buffer.ko /lib/modules/qcom-scm.ko
+/lib/modules/qcom_glink.ko: /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/qcom_glink_smem.ko: /lib/modules/qcom_glink.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/debug_symbol.ko /lib/modules/smem.ko
+/lib/modules/qcom-hv-haptics.ko: /lib/modules/qti_battery_charger.ko /lib/modules/panel_event_notifier.ko /lib/modules/qti_pmic_glink.ko /lib/modules/pdr_interface.ko /lib/modules/qcom_pdr_msg.ko /lib/modules/qmi_helpers.ko /lib/modules/rproc_qcom_common.ko /lib/modules/qcom_smd.ko /lib/modules/qcom_glink_smem.ko /lib/modules/qcom_glink.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/qcom_hwspinlock.ko:
+/lib/modules/qcom-i2c-pmic.ko: /lib/modules/qti-regmap-debugfs.ko
+/lib/modules/qcom_ice.ko: /lib/modules/qcom-scm.ko
+/lib/modules/qcom_iommu_util.ko: /lib/modules/qcom-scm.ko
+/lib/modules/qcom_ipc_logging.ko: /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/qcom-ipcc.ko:
+/lib/modules/qcom_llcc_pmu.ko: /lib/modules/cpu_phys_log_map.ko
+/lib/modules/qcom_lpm.ko: /lib/modules/sched-walt.ko /lib/modules/socinfo.ko /lib/modules/smem.ko
+/lib/modules/qcom-pdc.ko: /lib/modules/qcom-scm.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/qcom_pdr_msg.ko: /lib/modules/qmi_helpers.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/qcom_pil_info.ko:
+/lib/modules/qcom-pmu-lib.ko: /lib/modules/qcom_llcc_pmu.ko /lib/modules/qcom_scmi_client.ko /lib/modules/cpu_phys_log_map.ko
+/lib/modules/qcom-pon.ko: /lib/modules/reboot-mode.ko
+/lib/modules/qcom_q6v5.ko: /lib/modules/qcom_sysmon.ko /lib/modules/rproc_qcom_common.ko /lib/modules/qcom_smd.ko /lib/modules/qcom_glink_smem.ko /lib/modules/qcom_glink.ko /lib/modules/qmi_helpers.ko /lib/modules/qcom_aoss.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/qcom_q6v5_pas.ko: /lib/modules/qcom_pil_info.ko /lib/modules/mdt_loader.ko /lib/modules/qcom_ramdump.ko /lib/modules/qcom_q6v5.ko /lib/modules/qcom_sysmon.ko /lib/modules/rproc_qcom_common.ko /lib/modules/qcom_smd.ko /lib/modules/qcom_glink_smem.ko /lib/modules/qcom_glink.ko /lib/modules/qmi_helpers.ko /lib/modules/qcom_aoss.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/debug_symbol.ko /lib/modules/smem.ko /lib/modules/qcom-scm.ko
+/lib/modules/qcom_ramdump.ko:
+/lib/modules/qcom-reboot-reason.ko:
+/lib/modules/qcom_rpmh.ko: /lib/modules/crm.ko /lib/modules/cmd-db.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/qcom-scm.ko:
+/lib/modules/qcom_scmi_client.ko:
+/lib/modules/qcom_scmi_vendor.ko:
+/lib/modules/qcom_smd.ko: /lib/modules/smem.ko
+/lib/modules/qcom-spmi-adc5-gen3.ko: /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko /lib/modules/qcom-vadc-common.ko
+/lib/modules/qcom-spmi-pmic.ko: /lib/modules/qti-regmap-debugfs.ko
+/lib/modules/qcom-spmi-temp-alarm.ko:
+/lib/modules/qcom-spmi-wled.ko: /lib/modules/qti_battery_charger.ko /lib/modules/panel_event_notifier.ko /lib/modules/qti_pmic_glink.ko /lib/modules/pdr_interface.ko /lib/modules/qcom_pdr_msg.ko /lib/modules/qmi_helpers.ko /lib/modules/rproc_qcom_common.ko /lib/modules/qcom_smd.ko /lib/modules/qcom_glink_smem.ko /lib/modules/qcom_glink.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/qcom_stats.ko: /lib/modules/qcom_aoss.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/qcom_sysmon.ko: /lib/modules/rproc_qcom_common.ko /lib/modules/qcom_smd.ko /lib/modules/qcom_glink_smem.ko /lib/modules/qcom_glink.ko /lib/modules/qmi_helpers.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/qcom_tlmm_vm_irqchip.ko:
+/lib/modules/qcom_tsens.ko: /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/qcom_va_minidump.ko: /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/qcom-vadc-common.ko:
+/lib/modules/qcom_wdt_core.ko: /lib/modules/qcom-scm.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/qfprom-sys.ko:
+/lib/modules/qmi_helpers.ko: /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/qnoc-cliffs.ko: /lib/modules/qnoc-qos.ko /lib/modules/icc-rpmh.ko /lib/modules/socinfo.ko /lib/modules/icc-debug.ko /lib/modules/icc-bcm-voter.ko /lib/modules/qcom_rpmh.ko /lib/modules/cmd-db.ko /lib/modules/crm.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/qnoc-qos.ko:
+/lib/modules/qpnp-amoled-regulator.ko: /lib/modules/debug-regulator.ko
+/lib/modules/qrtr.ko: /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/qrtr-smd.ko: /lib/modules/qcom_glink.ko /lib/modules/qrtr.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/qsee_ipc_irq_bridge.ko: /lib/modules/rproc_qcom_common.ko /lib/modules/qcom_smd.ko /lib/modules/qcom_glink_smem.ko /lib/modules/qcom_glink.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/qseecom_proxy.ko:
+/lib/modules/qti_battery_charger.ko: /lib/modules/panel_event_notifier.ko /lib/modules/qti_pmic_glink.ko /lib/modules/pdr_interface.ko /lib/modules/qcom_pdr_msg.ko /lib/modules/qmi_helpers.ko /lib/modules/rproc_qcom_common.ko /lib/modules/qcom_smd.ko /lib/modules/qcom_glink_smem.ko /lib/modules/qcom_glink.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/qti_battery_debug.ko: /lib/modules/qti_pmic_glink.ko /lib/modules/pdr_interface.ko /lib/modules/qcom_pdr_msg.ko /lib/modules/qmi_helpers.ko /lib/modules/rproc_qcom_common.ko /lib/modules/qcom_smd.ko /lib/modules/qcom_glink_smem.ko /lib/modules/qcom_glink.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/qti_cpufreq_cdev.ko:
+/lib/modules/qti_devfreq_cdev.ko:
+/lib/modules/qti-fixed-regulator.ko: /lib/modules/debug-regulator.ko /lib/modules/proxy-consumer.ko
+/lib/modules/qti-glink-adc.ko: /lib/modules/qti_pmic_glink.ko /lib/modules/pdr_interface.ko /lib/modules/qcom_pdr_msg.ko /lib/modules/qmi_helpers.ko /lib/modules/rproc_qcom_common.ko /lib/modules/qcom_smd.ko /lib/modules/qcom_glink_smem.ko /lib/modules/qcom_glink.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/qti-ocp-notifier.ko: /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/qti_pmic_glink.ko: /lib/modules/pdr_interface.ko /lib/modules/qcom_pdr_msg.ko /lib/modules/qmi_helpers.ko /lib/modules/rproc_qcom_common.ko /lib/modules/qcom_smd.ko /lib/modules/qcom_glink_smem.ko /lib/modules/qcom_glink.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/qti_qmi_cdev.ko: /lib/modules/qmi_helpers.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/qti_qmi_sensor_v2.ko: /lib/modules/qmi_helpers.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/qti-regmap-debugfs.ko:
+/lib/modules/qti_userspace_cdev.ko:
+/lib/modules/qts.ko: /lib/modules/gh_irq_lend.ko /lib/modules/gunyah_loader.ko /lib/modules/mdt_loader.ko /lib/modules/panel_event_notifier.ko /lib/modules/gh_mem_notifier.ko /lib/modules/gh_rm_drv.ko /lib/modules/secure_buffer.ko /lib/modules/gh_msgq.ko /lib/modules/gh_dbl.ko /lib/modules/gh_arm_drv.ko /lib/modules/pinctrl-msm.ko /lib/modules/qcom-scm.ko
+/lib/modules/rdbg.ko: /lib/modules/smem.ko
+/lib/modules/reboot-mode.ko:
+/lib/modules/redriver.ko:
+/lib/modules/repeater.ko:
+/lib/modules/repeater-qti-pmic-eusb2.ko: /lib/modules/repeater.ko
+/lib/modules/rpmh-regulator.ko: /lib/modules/qcom_rpmh.ko /lib/modules/crm.ko /lib/modules/debug-regulator.ko /lib/modules/proxy-consumer.ko /lib/modules/cmd-db.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/rproc_qcom_common.ko: /lib/modules/qcom_smd.ko /lib/modules/qcom_glink_smem.ko /lib/modules/qcom_glink.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/debug_symbol.ko /lib/modules/smem.ko
+/lib/modules/rtc-pm8xxx.ko:
+/lib/modules/sched-walt.ko: /lib/modules/socinfo.ko /lib/modules/smem.ko
+/lib/modules/secure_buffer.ko: /lib/modules/qcom-scm.ko
+/lib/modules/sg.ko:
+/lib/modules/si_haptic.ko:
+/lib/modules/slim-qcom-ngd-ctrl.ko: /lib/modules/slimbus.ko /lib/modules/pdr_interface.ko /lib/modules/qcom_pdr_msg.ko /lib/modules/qmi_helpers.ko /lib/modules/rproc_qcom_common.ko /lib/modules/qcom_smd.ko /lib/modules/qcom_glink_smem.ko /lib/modules/qcom_glink.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/slimbus.ko:
+/lib/modules/smcinvoke_dlkm.ko: /lib/modules/qseecom_proxy.ko /lib/modules/mem_buf_dev.ko /lib/modules/gh_mem_notifier.ko /lib/modules/gh_rm_drv.ko /lib/modules/gh_msgq.ko /lib/modules/gh_dbl.ko /lib/modules/gh_arm_drv.ko /lib/modules/secure_buffer.ko /lib/modules/qcom-scm.ko
+/lib/modules/smem.ko:
+/lib/modules/smp2p.ko: /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/smp2p_sleepstate.ko: /lib/modules/smem.ko
+/lib/modules/snd_event_dlkm.ko:
+/lib/modules/snd-usb-audio-qmi.ko: /lib/modules/dwc3-msm.ko /lib/modules/wcd_usbss_i2c.ko /lib/modules/qti-regmap-debugfs.ko /lib/modules/clk-qcom.ko /lib/modules/icc-clk.ko /lib/modules/crm.ko /lib/modules/gdsc-regulator.ko /lib/modules/debug-regulator.ko /lib/modules/proxy-consumer.ko /lib/modules/repeater.ko /lib/modules/redriver.ko /lib/modules/qmi_helpers.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/socinfo.ko: /lib/modules/smem.ko
+/lib/modules/spf_core_dlkm.ko: /lib/modules/gpr_dlkm.ko /lib/modules/snd_event_dlkm.ko /lib/modules/q6_notifier_dlkm.ko /lib/modules/rproc_qcom_common.ko /lib/modules/qcom_smd.ko /lib/modules/qcom_glink_smem.ko /lib/modules/qcom_glink.ko /lib/modules/q6_pdr_dlkm.ko /lib/modules/pdr_interface.ko /lib/modules/qcom_pdr_msg.ko /lib/modules/qmi_helpers.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/spi-msm-geni.ko: /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/spmi-pmic-arb.ko:
+/lib/modules/sps_drv.ko: /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/stub-regulator.ko: /lib/modules/debug-regulator.ko
+/lib/modules/sync_fence.ko:
+/lib/modules/sys_pm_vx.ko: /lib/modules/qcom_stats.ko /lib/modules/qcom_aoss.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/sysmon_subsystem_stats.ko: /lib/modules/smem.ko
+/lib/modules/tcsrcc-pineapple.ko: /lib/modules/clk-qcom.ko /lib/modules/icc-clk.ko /lib/modules/crm.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko /lib/modules/gdsc-regulator.ko /lib/modules/debug-regulator.ko /lib/modules/proxy-consumer.ko
+/lib/modules/thermal_config.ko:
+/lib/modules/thermal_pause.ko: /lib/modules/sched-walt.ko /lib/modules/socinfo.ko /lib/modules/smem.ko
+/lib/modules/tmecom-intf.ko:
+/lib/modules/ufs-qcom.ko: /lib/modules/clk-qcom.ko /lib/modules/icc-clk.ko /lib/modules/crm.ko /lib/modules/gdsc-regulator.ko /lib/modules/debug-regulator.ko /lib/modules/proxy-consumer.ko /lib/modules/ufshcd-crypto-qti.ko /lib/modules/qcom_ice.ko /lib/modules/qcom-scm.ko /lib/modules/phy-qcom-ufs.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/debug_symbol.ko /lib/modules/sched-walt.ko /lib/modules/socinfo.ko /lib/modules/smem.ko
+/lib/modules/ufshcd-crypto-qti.ko: /lib/modules/qcom_ice.ko /lib/modules/qcom-scm.ko
+/lib/modules/usb_f_ccid.ko:
+/lib/modules/usb_f_cdev.ko:
+/lib/modules/usb_f_gsi.ko: /lib/modules/dwc3-msm.ko /lib/modules/wcd_usbss_i2c.ko /lib/modules/qti-regmap-debugfs.ko /lib/modules/clk-qcom.ko /lib/modules/icc-clk.ko /lib/modules/crm.ko /lib/modules/gdsc-regulator.ko /lib/modules/debug-regulator.ko /lib/modules/proxy-consumer.ko /lib/modules/repeater.ko /lib/modules/redriver.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko
+/lib/modules/videocc-pineapple.ko: /lib/modules/clk-qcom.ko /lib/modules/icc-clk.ko /lib/modules/crm.ko /lib/modules/qcom_ipc_logging.ko /lib/modules/minidump.ko /lib/modules/smem.ko /lib/modules/debug_symbol.ko /lib/modules/gdsc-regulator.ko /lib/modules/debug-regulator.ko /lib/modules/proxy-consumer.ko
+/lib/modules/wcd_usbss_i2c.ko: /lib/modules/qti-regmap-debugfs.ko
+/lib/modules/wl2866d.ko: /lib/modules/debug-regulator.ko
+/lib/modules/xiaomi_touch.ko: /lib/modules/panel_event_notifier.ko

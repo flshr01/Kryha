@@ -1,0 +1,9 @@
+softdep dwc3_msm pre: phy_generic phy_msm_snps_eusb2 phy_msm_ssusb_qmp eud
+softdep focaltech_3683g pre: msm_drm
+softdep goodix_ts pre: msm_drm spi_msm_geni
+softdep icnss2 pre: qcom_q6v5_pas cnss_plat_ipc_qmi_svc
+softdep ipam pre: qcom_q6v5_pas
+softdep machine_dlkm pre: bt_fm_slim
+softdep msm_video pre: qcom_q6v5_pas msm_mmrm
+softdep q6_notifier_dlkm pre: qcom_q6v5_pas
+softdep si_haptic pre: aw8697_haptic

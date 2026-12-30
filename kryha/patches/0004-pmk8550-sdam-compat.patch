@@ -1,0 +1,108 @@
+Subject: [PATCH] nvmem: qcom-spmi-sdam: handle two signed Peridot DT cells before registration
+
+diff --git a/soc-repo/drivers/nvmem/qcom-spmi-sdam.c b/soc-repo/drivers/nvmem/qcom-spmi-sdam.c
+--- a/soc-repo/drivers/nvmem/qcom-spmi-sdam.c
++++ b/soc-repo/drivers/nvmem/qcom-spmi-sdam.c
+@@ -8,8 +8,9 @@
+ #include <linux/of.h>
+ #include <linux/nvmem-provider.h>
+ #include <linux/platform_device.h>
+ #include <linux/regmap.h>
++#include <linux/slab.h>
+ 
+ #define SDAM_MEM_START			0x40
+ #define REGISTER_MAP_ID			0x40
+ #define REGISTER_MAP_VERSION		0x41
+@@ -107,8 +108,79 @@
+ 
+ 	return rc;
+ }
+ 
++/*
++ * Peridot ships these cells in the signed Cliffs overlay. Keep that image
++ * untouched. Only correct its exact PMK8550 layout in the live OF tree,
++ * before nvmem parses legacy cells. No writes to the PMIC or SDAM.
++ */
++#define PERIDOT_SDAM1 "/soc/qcom,spmi@c42d000/qcom,pmk8550@0/sdam@7000/"
++
++static bool sdam_pair_is(struct device_node *np, const char *name, u32 a, u32 b)
++{
++	u32 vals[2];
++
++	return of_property_count_u32_elems(np, name) == 2 &&
++	       !of_property_read_u32_array(np, name, vals, 2) &&
++	       vals[0] == a && vals[1] == b;
++}
++
++static int sdam_peridot_cells(struct device *dev, struct sdam_chip *sdam)
++{
++	const __be32 reg[] = { cpu_to_be32(0x5d), cpu_to_be32(2) };
++	struct device_node *smb, *ufs;
++	struct property *prop, *bits;
++	int ret = 0;
++
++	if (sdam->base != 0x7000 || !of_device_is_compatible(of_root, "qcom,cliffs"))
++		return 0;
++	smb = of_find_node_by_path(PERIDOT_SDAM1 "smb1510_present@5d");
++	ufs = of_find_node_by_path(PERIDOT_SDAM1 "ufs_dev@ad");
++	if (!smb || !ufs || smb->parent != dev->of_node || ufs->parent != dev->of_node ||
++	    !sdam_pair_is(smb, "bits", 5, 5) || !sdam_pair_is(ufs, "reg", 0xaf, 1))
++		goto out;
++
++	bits = of_find_property(ufs, "bits", NULL);
++	if ((bits && !sdam_pair_is(ufs, "bits", 0, 0)) ||
++	    (!sdam_pair_is(smb, "reg", 0x5d, 1) && !sdam_pair_is(smb, "reg", 0x5d, 2)))
++		goto out;
++
++	if (sdam_pair_is(smb, "reg", 0x5d, 1)) {
++		/* Match 6.1 DIV_ROUND_UP(5 + 5, 8). Retain the five-bit field. */
++		if (!sdam_is_valid(sdam, 0x5d, sizeof(u16))) {
++			ret = -ERANGE;
++			goto out;
++		}
++		/* OF owns these allocations on success, even after driver unbind. */
++		ret = -ENOMEM;
++		prop = kzalloc(sizeof(*prop), GFP_KERNEL);
++		if (!prop)
++			goto out;
++		prop->name = kstrdup("reg", GFP_KERNEL);
++		prop->value = kmemdup(reg, sizeof(reg), GFP_KERNEL);
++		prop->length = sizeof(reg);
++		if (prop->name && prop->value)
++			ret = of_update_property(smb, prop);
++		if (ret) {
++			kfree(prop->value);
++			kfree(prop->name);
++			kfree(prop);
++			goto out;
++		}
++	}
++
++	/* Legacy bits=<0 0> meant one whole byte at 0xaf, not address 0xad. */
++	if (bits)
++		ret = of_remove_property(ufs, bits);
++	if (!ret)
++		dev_info(dev, "PMK8550 SDAM1 cells: SMB 0x5d+2 bits 5/5, UFS 0xaf+1\n");
++out:
++	of_node_put(ufs);
++	of_node_put(smb);
++	return ret;
++}
++
+ static int sdam_probe(struct platform_device *pdev)
+ {
+ 	struct sdam_chip *sdam;
+ 	struct nvmem_device *nvmem;
+@@ -136,8 +208,12 @@
+ 		dev_err(&pdev->dev, "Failed to read SDAM_SIZE rc=%d\n", rc);
+ 		return -EINVAL;
+ 	}
+ 	sdam->size = val * 32;
++
++	rc = sdam_peridot_cells(&pdev->dev, sdam);
++	if (rc)
++		return dev_err_probe(&pdev->dev, rc, "PMK8550 SDAM cell fixup failed\n");
+ 
+ 	sdam->sdam_config.dev = &pdev->dev;
+ 	sdam->sdam_config.name = "spmi_sdam";
+ 	sdam->sdam_config.id = NVMEM_DEVID_AUTO;

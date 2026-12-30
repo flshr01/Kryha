@@ -1,0 +1,225 @@
+Subject: [PATCH] soc: qcom: expose native printk arrays and a bounded F6 boot log
+
+diff --git a/soc-repo/drivers/soc/qcom/minidump_log.c b/soc-repo/drivers/soc/qcom/minidump_log.c
+--- a/soc-repo/drivers/soc/qcom/minidump_log.c
++++ b/soc-repo/drivers/soc/qcom/minidump_log.c
+@@ -27,8 +27,12 @@
+ #include <linux/sched/task.h>
+ #include <linux/suspend.h>
+ #include <linux/vmalloc.h>
+ #include <linux/panic_notifier.h>
++#include <linux/kmsg_dump.h>
++#include <linux/of.h>
++#include <linux/utsname.h>
++#include "kernel/printk/printk_ringbuffer.h"
+ #include "debug_symbol.h"
+ #ifdef CONFIG_QCOM_MINIDUMP_PSTORE
+ #include <linux/math64.h>
+ #include <linux/of.h>
+@@ -1619,10 +1623,191 @@
+ 	}
+ }
+ #endif
+ 
++/*
++ * Peridot 6.12.97. Capture only on a positively identified Android boot.
++ * Allocate before panic. The firmware reads the live arrays in place.
++ * Keep a small, independent text view for readers without a ring decoder.
++ */
++static int peridot_log_state = -EPROBE_DEFER;
++static unsigned int peridot_boot_index;
++static char *peridot_bootlog;
++static atomic_t peridot_tail_busy = ATOMIC_INIT(0);
++
++int peridot_bootlog_status(void)
++{
++	return smp_load_acquire(&peridot_log_state);
++}
++EXPORT_SYMBOL_GPL(peridot_bootlog_status);
++
++static int peridot_cmd_uint(const char *cmd, const char *key, unsigned int *out)
++{
++	const char *p = strstr(cmd, key);
++	char tmp[11];
++	size_t n;
++
++	if (!p || (p != cmd && p[-1] != ' '))
++		return -ENOENT;
++	p += strlen(key);
++	n = strspn(p, "0123456789");
++	if (!n || n >= sizeof(tmp) || (p[n] && p[n] != ' ') || strstr(p, key))
++		return -EINVAL;
++	memcpy(tmp, p, n);
++	tmp[n] = 0;
++	return kstrtouint(tmp, 10, out);
++}
++
++static bool peridot_snapshot(char *buf, const char *phase)
++{
++	struct kmsg_dump_iter it = { };
++	size_t copied = 0;
++	int header;
++
++	header = scnprintf(buf, SZ_64K, "F6B2 v=1 boot=%u release=%s phase=%s\n",
++			   peridot_boot_index, init_uts_ns.name.release, phase);
++	kmsg_dump_rewind(&it);
++	return kmsg_dump_get_buffer(&it, true, buf + header,
++				    SZ_64K - header - 1, &copied) && copied;
++}
++
++void peridot_bootlog_tail(bool panic)
++{
++	if (peridot_bootlog_status() ||
++	    atomic_cmpxchg(&peridot_tail_busy, 0, 1))
++		return;
++
++	/* One writer, one pre-zeroed slot. The first half stays immutable. */
++	peridot_snapshot(peridot_bootlog + SZ_64K, panic ? "panic" : "reboot");
++}
++EXPORT_SYMBOL_GPL(peridot_bootlog_tail);
++
++/* The SMEM backend describes a single physical range per entry. */
++static int peridot_add_log(const char *name, void *ptr, size_t size, bool *published)
++{
++	struct md_region md = { }, check;
++	unsigned long start = (unsigned long)ptr;
++	unsigned long end = start + size;
++	unsigned long page;
++	int ret;
++
++	if (!ptr || !size || end <= start || !IS_ALIGNED(size, 4) ||
++	    strscpy(md.name, name, sizeof(md.name)) < 0)
++		return -EINVAL;
++	/*
++	 * The dynamic printk arrays and kzalloc buffer must be linear RAM.
++	 * Do not pass vmalloc or the static kernel image through this path.
++	 */
++	for (page = start & PAGE_MASK; page < end; page += PAGE_SIZE)
++		if (!virt_addr_valid((void *)page))
++			return -EFAULT;
++	md.virt_addr = start;
++	md.phys_addr = virt_to_phys(ptr);
++	md.size = size;
++	ret = msm_minidump_add_region(&md);
++	if (ret < 0)
++		return ret;
++	if (published)
++		*published = true;
++
++	check = md_get_region(md.name);
++	if (check.virt_addr != md.virt_addr || check.phys_addr != md.phys_addr ||
++	    check.size != md.size)
++		return -EIO;
++	return 0;
++}
++
++static int peridot_register_bootlog(void)
++{
++	const char **cmdp;
++	struct printk_ringbuffer **rbp, *rb;
++	unsigned int mode, text_bits, desc_bits;
++	bool published = false;
++	const char *cmd;
++	size_t count;
++	int ret;
++
++	if (!of_device_is_compatible(of_root, "qcom,cliffs"))
++		return -ENODATA;
++	cmdp = DEBUG_SYMBOL_LOOKUP(saved_command_line);
++	if (!cmdp)
++		return -ENODATA;
++	cmd = READ_ONCE(*cmdp);
++	if (!cmd || peridot_cmd_uint(cmd, "mtdoops.boot_mode=", &mode) || mode ||
++	    peridot_cmd_uint(cmd, "mtdoops.boot_index=", &peridot_boot_index) ||
++	    !peridot_boot_index)
++		return -ENODATA;
++
++	pr_info("F6B2 boot=%u normal Android\n", peridot_boot_index);
++	if (!msm_minidump_enabled() || msm_minidump_get_available_region() < 5)
++		return -ENOSPC;
++	rbp = DEBUG_SYMBOL_LOOKUP(prb);
++	if (!rbp)
++		return -ENOENT;
++	rb = READ_ONCE(*rbp);
++	if (!rb)
++		return -ENOENT;
++
++	/* Fail closed if the port, log size or record geometry changes. */
++	BUILD_BUG_ON(sizeof(struct prb_desc) != 24);
++	BUILD_BUG_ON(sizeof(struct printk_info) != 88);
++	BUILD_BUG_ON(sizeof(struct printk_ringbuffer) != 88);
++	BUILD_BUG_ON(offsetof(struct printk_ringbuffer, text_data_ring) != 48);
++	BUILD_BUG_ON(offsetof(struct printk_info, text_len) != 16);
++	BUILD_BUG_ON(offsetof(struct prb_desc, text_blk_lpos) != 8);
++	text_bits = READ_ONCE(rb->text_data_ring.size_bits);
++	desc_bits = READ_ONCE(rb->desc_ring.count_bits);
++	if (text_bits < 17 || text_bits > 21 || desc_bits != text_bits - 5)
++		return -ERANGE;
++	count = 1UL << desc_bits;
++
++	peridot_bootlog = kzalloc(SZ_128K, GFP_KERNEL | __GFP_NORETRY | __GFP_NOWARN);
++	if (!peridot_bootlog)
++		return -ENOMEM;
++	if (!peridot_snapshot(peridot_bootlog, "probe")) {
++		kfree(peridot_bootlog);
++		peridot_bootlog = NULL;
++		return -ENODATA;
++	}
++
++	/*
++	 * Register the heap buffer last. The other regions are permanent
++	 * kernel arrays. On a partial failure never remove or renumber
++	 * shared SMEM entries and never free memory visible to firmware.
++	 */
++	ret = peridot_add_log("KLOGBUF", rb->text_data_ring.data, 1UL << text_bits, NULL);
++	if (!ret)
++		ret = peridot_add_log("LOG_DESC", rb->desc_ring.descs,
++				      count * sizeof(*rb->desc_ring.descs), NULL);
++	if (!ret)
++		ret = peridot_add_log("LOG_INFO", rb->desc_ring.infos,
++				      count * sizeof(*rb->desc_ring.infos), NULL);
++	if (!ret && READ_ONCE(*rbp) != rb)
++		ret = -ESTALE;
++	if (!ret)
++		ret = peridot_add_log("KBOOT_LOG", peridot_bootlog, SZ_128K, &published);
++	if (ret && !published) {
++		kfree(peridot_bootlog);
++		peridot_bootlog = NULL;
++	}
++	if (!ret)
++		pr_info("F6B2 boot=%u printk text=%lu records=%zu KBOOT_LOG=128K ready\n",
++			peridot_boot_index, 1UL << text_bits, count);
++	return ret;
++}
++
+ int msm_minidump_log_init(void)
+ {
++	int ret;
++
++	/* On an unexpected rebind the old SMEM pointers cannot be reused. */
++	if (peridot_bootlog_status() == -EPROBE_DEFER)
++		ret = peridot_register_bootlog();
++	else
++		ret = -ESTALE;
++	smp_store_release(&peridot_log_state, ret);
++	if (ret)
++		pr_info("F6B2 printk capture unavailable rc=%d\n", ret);
+ 	register_kernel_sections();
+ 	is_vmap_stack = IS_ENABLED(CONFIG_VMAP_STACK);
+ 	register_irq_stack();
+ #ifdef CONFIG_QCOM_DYN_MINIDUMP_STACK
+diff --git a/soc-repo/include/soc/qcom/minidump.h b/soc-repo/include/soc/qcom/minidump.h
+--- a/soc-repo/include/soc/qcom/minidump.h
++++ b/soc-repo/include/soc/qcom/minidump.h
+@@ -68,8 +68,11 @@
+  *	Negetive error number on failures.
+  */
+ extern int msm_minidump_update_region(int regno, const struct md_region *entry);
+ extern bool msm_minidump_enabled(void);
++/* Peridot boot diagnostics. No registration, allocation or SCM from tail(). */
++int peridot_bootlog_status(void);
++void peridot_bootlog_tail(bool panic);
+ extern struct md_region md_get_region(char *name);
+ extern void dump_stack_minidump(u64 sp);
+ extern int msm_minidump_get_available_region(void);
+ #else

@@ -1,0 +1,14 @@
+diff --git a/soc-repo/drivers/power/supply/qti_battery_charger-main.c b/soc-repo/drivers/power/supply/qti_battery_charger-main.c
+--- a/soc-repo/drivers/power/supply/qti_battery_charger-main.c
++++ b/soc-repo/drivers/power/supply/qti_battery_charger-main.c
+@@ -2474,7 +2474,9 @@
+ 		break;
+ 	case BC_XM_STATUS_GET:
+ 		schedule_delayed_work(&bcdev->xm_prop_change_work, 0);
+-		schedule_work(&bcdev->pen_notifier_work);
++		if (IS_ENABLED(CONFIG_MI_PEN_WIRELESS) ||
++		    rcu_access_pointer(pen_charge_state_notifier.head))
++			schedule_work(&bcdev->pen_notifier_work);
+ 		pst = &bcdev->psy_list[PSY_TYPE_BATTERY];
+ 		break;
+ 	case BC_XM_STATUS_UPLOAD:

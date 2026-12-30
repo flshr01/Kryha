@@ -1,0 +1,98 @@
+--- a/soc-repo/drivers/input/misc/pm8941-pwrkey.c
++++ b/soc-repo/drivers/input/misc/pm8941-pwrkey.c
+@@ -81,6 +81,7 @@
+ #define  PON_SUBTYPE_BTN		0x72
+ 
+ struct pm8941_data {
++	bool		display_bark;
+ 	unsigned int	pull_up_bit;
+ 	unsigned int	status_bit;
+ 	bool		supports_ps_hold_poff_config;
+@@ -173,6 +174,31 @@
+ 	return NOTIFY_DONE;
+ }
+ 
++/* The PMIC IRQ runs threaded. Serialize callback teardown with the last
++ * notification before the panel's worker is drained. These two extra IRQs
++ * must not emit duplicate KEY_POWER events.
++ */
++typedef int (*mi_display_pwrkey_callback)(int);
++static DEFINE_MUTEX(display_key_lock);
++static mi_display_pwrkey_callback display_key_notify;
++void mi_display_pwrkey_callback_set(mi_display_pwrkey_callback cb);
++
++void mi_display_pwrkey_callback_set(mi_display_pwrkey_callback cb)
++{
++	mutex_lock(&display_key_lock);
++	display_key_notify = cb;
++	mutex_unlock(&display_key_lock);
++}
++EXPORT_SYMBOL_GPL(mi_display_pwrkey_callback_set);
++
++static void pm8941_display_key_event(int status)
++{
++	mutex_lock(&display_key_lock);
++	if (display_key_notify)
++		display_key_notify(status);
++	mutex_unlock(&display_key_lock);
++}
++
+ static irqreturn_t pm8941_pwrkey_irq(int irq, void *_data)
+ {
+ 	struct pm8941_pwrkey *pwrkey = _data;
+@@ -194,6 +220,12 @@
+ 
+ 	sts &= pwrkey->data->status_bit;
+ 
++	if (pwrkey->data->display_bark) {
++		if (sts)
++			pm8941_display_key_event(1);
++		return IRQ_HANDLED;
++	}
++
+ 	if (pwrkey->sw_debounce_time_us && !sts)
+ 		pwrkey->sw_debounce_end_time = ktime_add_us(ktime_get(),
+ 						pwrkey->sw_debounce_time_us);
+@@ -207,6 +239,8 @@
+ 		input_sync(pwrkey->input);
+ 	}
+ 	pwrkey->last_status = sts;
++	if (pwrkey->code == KEY_POWER && !sts)
++		pm8941_display_key_event(2);
+ 
+ 	input_report_key(pwrkey->input, pwrkey->code, sts);
+ 	input_sync(pwrkey->input);
+@@ -617,11 +651,33 @@
+ 	.has_pon_pbs                 = false,
+ };
+ 
++static const struct pm8941_data pon_gen3_pwrkey_resin_bark_data = {
++	.display_bark = true,
++	.status_bit = PON_GEN3_KPDPWR_N_SET,
++	.name = "pmic_pwrkey_resin_bark",
++	.phys = "pmic_pwrkey_resin_bark/input0",
++	.supports_ps_hold_poff_config = false,
++	.supports_debounce_config = false,
++	.has_pon_pbs = true,
++};
++
++static const struct pm8941_data pon_gen3_pwrkey_bark_data = {
++	.display_bark = true,
++	.status_bit = PON_GEN3_KPDPWR_N_SET,
++	.name = "pmic_pwrkey_bark",
++	.phys = "pmic_pwrkey_bark/input0",
++	.supports_ps_hold_poff_config = false,
++	.supports_debounce_config = false,
++	.has_pon_pbs = true,
++};
++
+ static const struct of_device_id pm8941_pwr_key_id_table[] = {
+ 	{ .compatible = "qcom,pm8941-pwrkey", .data = &pwrkey_data },
+ 	{ .compatible = "qcom,pm8941-resin", .data = &resin_data },
+ 	{ .compatible = "qcom,pmk8350-pwrkey", .data = &pon_gen3_pwrkey_data },
+ 	{ .compatible = "qcom,pmk8350-resin", .data = &pon_gen3_resin_data },
++	{ .compatible = "qcom,pmk8350-pwrkey-bark", .data = &pon_gen3_pwrkey_bark_data },
++	{ .compatible = "qcom,pmk8350-pwrkey-resin-bark", .data = &pon_gen3_pwrkey_resin_bark_data },
+ 	{ .compatible = "qcom,pmar2230-btn",       .data = &pmar2230_btn_data },
+ 	{ }
+ };

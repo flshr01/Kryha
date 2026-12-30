@@ -1,0 +1,1536 @@
+diff --git a/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/ipa_dp.c b/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/ipa_dp.c
+index a061143..2d23756 100644
+--- a/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/ipa_dp.c
++++ b/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/ipa_dp.c
+@@ -107,6 +107,26 @@
+ #define IPA_MEM_ALLOC_RETRY 5
+ 
+ static bool wan_default_ready;
++static DEFINE_SPINLOCK(ipa_peer_lock);
++static DEFINE_SPINLOCK(ipa_wan_repl_lock);
++
++/* Per-attempt ownership. A DEFAULT pipe borrows COAL's event ring and
++ * may also share its PM registration and page pool.
++ */
++struct ipa3_pipe_setup {
++	bool new_sys;
++	bool pm;
++	bool tx_napi;
++	bool rx_napi;
++	bool pages;
++	bool event;
++	bool channel;
++	bool path;
++	bool started;
++	bool filters;
++	bool wlan;
++	u32 common_bytes;
++};
+ 
+ static int ipa3_tx_switch_to_intr_mode(struct ipa3_sys_context *sys);
+ static int ipa3_rx_switch_to_intr_mode(struct ipa3_sys_context *sys);
+@@ -136,14 +156,13 @@ static void ipa3_alloc_wlan_rx_common_cache(u32 size);
+ static void ipa3_cleanup_wlan_rx_common_cache(void);
+ static void ipa3_wq_repl_rx(struct work_struct *work);
+ static void ipa3_dma_memcpy_notify(struct ipa3_sys_context *sys);
+-static int ipa_gsi_setup_coal_def_channel(struct ipa_sys_connect_params *in,
+-	struct ipa3_ep_context *ep, struct ipa3_ep_context *coal_ep);
+ static int ipa_gsi_setup_channel(struct ipa_sys_connect_params *in,
+-	struct ipa3_ep_context *ep);
++	struct ipa3_ep_context *ep, struct ipa3_pipe_setup *setup);
+ static int ipa_gsi_setup_event_ring(struct ipa3_ep_context *ep,
+ 	u32 ring_size, gfp_t mem_flag);
+ static int ipa_gsi_setup_transfer_ring(struct ipa3_ep_context *ep,
+-	u32 ring_size, struct ipa3_sys_context *user_data, gfp_t mem_flag);
++	u32 ring_size, struct ipa3_sys_context *user_data, gfp_t mem_flag,
++	struct ipa3_pipe_setup *setup);
+ static int ipa3_teardown_pipe(u32 clnt_hdl);
+ static int ipa_populate_tag_field(struct ipa3_desc *desc,
+ 		struct ipa3_tx_pkt_wrapper *tx_pkt,
+@@ -1129,6 +1148,7 @@ static int ipa3_handle_rx_core(struct ipa3_sys_context *sys, bool process_all,
+ void __ipa3_update_curr_poll_state(enum ipa_client_type client, int state)
+ {
+ 	int ep_idx = IPA_EP_NOT_ALLOCATED;
++	unsigned long flags;
+ 
+ 	switch (client) {
+ 		case IPA_CLIENT_APPS_WAN_COAL_CONS:
+@@ -1147,9 +1167,13 @@ void __ipa3_update_curr_poll_state(enum ipa_client_type client, int state)
+ 			break;
+ 	}
+ 
+-	if (ep_idx != IPA_EP_NOT_ALLOCATED && ipa3_ctx->ep[ep_idx].sys)
+-		atomic_set(&ipa3_ctx->ep[ep_idx].sys->curr_polling_state,
+-									state);
++	if (ep_idx == IPA_EP_NOT_ALLOCATED)
++		return;
++	spin_lock_irqsave(&ipa_peer_lock, flags);
++	if (ipa3_ctx->ep[ep_idx].valid && ipa3_ctx->ep[ep_idx].sys &&
++	    (client != IPA_CLIENT_APPS_WAN_COAL_CONS || wan_default_ready))
++		atomic_set(&ipa3_ctx->ep[ep_idx].sys->curr_polling_state, state);
++	spin_unlock_irqrestore(&ipa_peer_lock, flags);
+ }
+ 
+ static int ipa3_tx_switch_to_intr_mode(struct ipa3_sys_context *sys) {
+@@ -1342,8 +1366,82 @@ static void ipa_pm_sys_pipe_cb(void *p, enum ipa_pm_cb_event event)
+ 	}
+ }
+ 
++/* Stop and drain before resetting descriptors. The only post-start
++ * failure is recursive COAL setup. Both COAL rings use the GSI line IRQ.
++ */
++static int ipa3_abort_gsi(struct ipa3_ep_context *ep, int idx,
++			  struct ipa3_pipe_setup *setup)
++{
++	struct ipa_gsi_ep_mem_info *mem = &ep->gsi_mem_info;
++	int i, rc;
++
++	if (setup->path)
++		ipa3_disable_data_path(idx);
++	if (setup->started) {
++		atomic_set(&ep->disconnect_in_progress, 1);
++		if (ep->client == IPA_CLIENT_APPS_WAN_COAL_CONS) {
++			stop_coalescing();
++			ipa3_force_close_coal(false, true);
++		}
++		for (i = 0; i < IPA_GSI_CHANNEL_STOP_MAX_RETRY; i++) {
++			rc = ipa_stop_gsi_channel(idx);
++			if (rc != -GSI_STATUS_AGAIN && rc != -GSI_STATUS_TIMED_OUT)
++				break;
++		}
++		if (ep->client == IPA_CLIENT_APPS_WAN_COAL_CONS)
++			start_coalescing();
++		if (rc)
++			return rc;
++		synchronize_irq(gsi_ctx->per.irq);
++		flush_workqueue(ep->sys->wq);
++		if (ep->sys->napi_obj)
++			napi_synchronize(ep->sys->napi_obj);
++		/* napi_complete may precede the poll function's return. */
++		synchronize_net();
++		if (ep->client == IPA_CLIENT_APPS_WAN_COAL_CONS)
++			cancel_delayed_work_sync(&ipa3_collect_default_coal_recycle_stats_wq_work);
++	}
++	if (ep->sys && setup->channel) {
++		if (ep->sys->switch_to_intr_work.work.func)
++			cancel_delayed_work_sync(&ep->sys->switch_to_intr_work);
++		if (ep->sys->replenish_rx_work.work.func)
++			cancel_delayed_work_sync(&ep->sys->replenish_rx_work);
++		hrtimer_cancel(&ep->sys->db_timer);
++		flush_workqueue(ep->sys->wq);
++		flush_workqueue(ep->sys->repl_wq);
++	}
++	if (setup->channel) {
++		rc = ipa3_reset_gsi_channel(idx);
++		if (rc)
++			return rc;
++		rc = gsi_dealloc_channel(ep->gsi_chan_hdl);
++		if (rc)
++			return rc;
++	}
++	if (setup->event) {
++		rc = gsi_reset_evt_ring(ep->gsi_evt_ring_hdl);
++		if (rc)
++			return rc;
++		rc = gsi_dealloc_evt_ring(ep->gsi_evt_ring_hdl);
++		if (rc)
++			return rc;
++		if (mem->evt_ring_rp_vaddr)
++			dma_free_coherent(ipa3_ctx->pdev, IPA_GSI_EVENT_RP_SIZE,
++				mem->evt_ring_rp_vaddr, mem->evt_ring_rp_addr);
++		dma_free_coherent(ipa3_ctx->pdev, mem->evt_ring_len,
++			mem->evt_ring_base_vaddr, mem->evt_ring_base_addr);
++	}
++	if (mem->chan_ring_base_vaddr)
++		dma_free_coherent(ipa3_ctx->pdev, mem->chan_ring_len,
++			mem->chan_ring_base_vaddr, mem->chan_ring_base_addr);
++	if (setup->common_bytes)
++		ipa3_ctx->gsi_evt_comm_ring_rem += setup->common_bytes;
++	return 0;
++}
++
+ int ipa3_setup_tput_pipe(void)
+ {
++	struct ipa3_pipe_setup setup = {};
+ 	struct ipa3_ep_context *ep;
+ 	int ipa_ep_idx, result;
+ 	struct ipa_sys_connect_params sys_in;
+@@ -1367,7 +1465,7 @@ int ipa3_setup_tput_pipe(void)
+ 	ep->valid = 1;
+ 	ep->client = sys_in.client;
+ 
+-	result = ipa_gsi_setup_channel(&sys_in, ep);
++	result = ipa_gsi_setup_channel(&sys_in, ep, &setup);
+ 	if (result) {
+ 		IPAERR_BOOTUP("Failed to setup GSI channel\n");
+ 		goto fail_setup;
+@@ -1383,6 +1481,11 @@ int ipa3_setup_tput_pipe(void)
+ 	return 0;
+ 
+ fail_setup:
++	if (ipa3_abort_gsi(ep, ipa_ep_idx, &setup)) {
++		IPAERR("TPUT rollback failed, retaining channel resources\n");
++		IPA_ACTIVE_CLIENTS_DEC_EP(sys_in.client);
++		return result;
++	}
+ 	memset(&ipa3_ctx->ep[ipa_ep_idx], 0, sizeof(struct ipa3_ep_context));
+ 	IPA_ACTIVE_CLIENTS_DEC_EP(sys_in.client);
+ 	return result;
+@@ -1478,6 +1581,37 @@ static void f6b5_replenish(struct ipa3_sys_context *sys, int count, int rc)
+ 			sys->page_recycle_repl ? sys->page_recycle_repl->capacity : 0);
+ }
+ 
++static void ipa3_abort_rx(struct ipa3_sys_context *sys, bool new_pages)
++{
++	struct ipa3_rx_pkt_wrapper *pkt, *next;
++
++	if (sys->common_buff_pool) {
++		/* GSI reset has returned the descriptors to their owner. */
++		sys->repl = NULL;
++		sys->page_recycle_repl = NULL;
++		sys->common_sys = sys;
++		return;
++	}
++	if (sys->page_recycle_repl) {
++		cancel_delayed_work_sync(&sys->freepage_work);
++		tasklet_kill(&sys->tasklet_find_freepage);
++		cancel_delayed_work_sync(&sys->freepage_work);
++	}
++	ipa3_cleanup_rx(sys);
++	if (!new_pages)
++		return;
++	list_for_each_entry_safe(pkt, next,
++			&sys->page_recycle_repl->page_repl_head, link) {
++		list_del(&pkt->link);
++		dma_unmap_page(ipa3_ctx->pdev, pkt->page_data.dma_addr,
++			       pkt->len, DMA_FROM_DEVICE);
++		__free_pages(pkt->page_data.page, pkt->page_data.page_order);
++		kmem_cache_free(ipa3_ctx->rx_pkt_wrapper_cache, pkt);
++	}
++	kfree(sys->page_recycle_repl);
++	sys->page_recycle_repl = NULL;
++}
++
+ /**
+  * ipa_setup_sys_pipe() - Setup an IPA GPI pipe and perform
+  * IPA EP configuration
+@@ -1495,12 +1629,16 @@ int ipa_setup_sys_pipe(struct ipa_sys_connect_params *sys_in, u32 *clnt_hdl)
+ {
+ 	struct ipa3_ep_context *ep;
+ 	int i, ipa_ep_idx;
+-	int wan_handle, lan_handle;
++	struct ipa3_pipe_setup setup = {};
++	struct ipa_sys_connect_params child;
++	enum ipa_client_type client;
++	unsigned long flags;
++	u32 child_handle = ~0U;
++	int cleanup_rc;
+ 	int wan_coal_ep_id, lan_coal_ep_id;
+ 	int result = -EINVAL;
+ 	struct ipahal_reg_coal_qmap_cfg qmap_cfg;
+ 	char buff[IPA_RESOURCE_NAME_MAX];
+-	struct ipa_ep_cfg ep_cfg_copy;
+ 	int (*tx_completion_func)(struct napi_struct *, int);
+ 	bool shared_wan_pm;
+ #ifdef CONFIG_IPA_RMNET_MEM
+@@ -1537,7 +1675,8 @@ int ipa_setup_sys_pipe(struct ipa_sys_connect_params *sys_in, u32 *clnt_hdl)
+ 		goto fail_gen;
+ 	}
+ 
+-	*clnt_hdl = 0;
++	client = sys_in->client;
++	*clnt_hdl = ~0U;
+ 	wan_coal_ep_id = ipa_get_ep_mapping(IPA_CLIENT_APPS_WAN_COAL_CONS);
+ 	lan_coal_ep_id = ipa_get_ep_mapping(IPA_CLIENT_APPS_LAN_COAL_CONS);
+ 	shared_wan_pm = sys_in->client == IPA_CLIENT_APPS_WAN_CONS &&
+@@ -1546,7 +1685,7 @@ int ipa_setup_sys_pipe(struct ipa_sys_connect_params *sys_in, u32 *clnt_hdl)
+ 
+ 	/* save the input config parameters */
+ 	if (IPA_CLIENT_IS_APPS_COAL_CONS(sys_in->client))
+-		ep_cfg_copy = sys_in->ipa_ep_cfg;
++		child = *sys_in;
+ 
+ 	IPA_ACTIVE_CLIENTS_INC_EP(sys_in->client);
+ 	memset(ep, 0, offsetof(struct ipa3_ep_context, sys));
+@@ -1563,6 +1702,7 @@ int ipa_setup_sys_pipe(struct ipa_sys_connect_params *sys_in, u32 *clnt_hdl)
+ 			goto fail_and_disable_clocks;
+ 		}
+ 
++		setup.new_sys = true;
+ 		ep->sys->ep = ep;
+ 		snprintf(buff, IPA_RESOURCE_NAME_MAX, "ipawq%d",
+ 				sys_in->client);
+@@ -1631,6 +1771,7 @@ int ipa_setup_sys_pipe(struct ipa_sys_connect_params *sys_in, u32 *clnt_hdl)
+ 				goto fail_pm;
+ 			}
+ 
++			setup.pm = true;
+ 			if (IPA_CLIENT_IS_APPS_CONS(sys_in->client)) {
+ 				result = ipa_pm_associate_ipa_cons_to_client(
+ 					ep->sys->pm_hdl, sys_in->client);
+@@ -1648,6 +1789,13 @@ int ipa_setup_sys_pipe(struct ipa_sys_connect_params *sys_in, u32 *clnt_hdl)
+ 			}
+ 		}
+ 	} else {
++		/* A previous teardown can leave borrowed pointers in the
++		 * persistent context. A new COAL may have a different handle.
++		 */
++		if (ep->sys->common_buff_pool)
++			ep->sys->page_recycle_repl = NULL;
++		if (shared_wan_pm && !ep->sys->freepage_wq)
++			ep->sys->pm_hdl = ipa3_ctx->ep[wan_coal_ep_id].sys->pm_hdl;
+ 		memset(ep->sys, 0, offsetof(struct ipa3_sys_context, ep));
+ 	}
+ 
+@@ -1704,6 +1852,7 @@ int ipa_setup_sys_pipe(struct ipa_sys_connect_params *sys_in, u32 *clnt_hdl)
+ 		}
+ 		if(ep->sys->napi_tx_enable) {
+ 			napi_enable(&ep->sys->napi_tx);
++			setup.tx_napi = true;
+ 			IPADBG("napi_enable on producer client %d completed",
+ 				sys_in->client);
+ 		}
+@@ -1718,6 +1867,7 @@ int ipa_setup_sys_pipe(struct ipa_sys_connect_params *sys_in, u32 *clnt_hdl)
+ 			&ep->sys->napi_rx, ipa3_rmnet_ll_rx_poll, NAPI_WEIGHT);
+ #endif
+ 		napi_enable(&ep->sys->napi_rx);
++		setup.rx_napi = true;
+ 	}
+ 
+ 	ep->client = sys_in->client;
+@@ -1768,10 +1918,10 @@ int ipa_setup_sys_pipe(struct ipa_sys_connect_params *sys_in, u32 *clnt_hdl)
+ 		IPADBG("skipping ep %d configuration\n", ipa_ep_idx);
+ 	}
+ 
+-	result = ipa_gsi_setup_channel(sys_in, ep);
++	result = ipa_gsi_setup_channel(sys_in, ep, &setup);
+ 	if (result) {
+ 		IPAERR("Failed to setup GSI channel\n");
+-		goto fail_napi;
++		goto fail_gsi;
+ 	}
+ 
+ 	*clnt_hdl = ipa_ep_idx;
+@@ -1783,7 +1933,7 @@ int ipa_setup_sys_pipe(struct ipa_sys_connect_params *sys_in, u32 *clnt_hdl)
+ 			IPAERR("failed to alloc repl for client %d\n",
+ 					sys_in->client);
+ 			result = -ENOMEM;
+-			goto fail_napi;
++			goto fail_gsi;
+ 		}
+ 		atomic_set(&ep->sys->repl->pending, 0);
+ 		ep->sys->repl->capacity = ep->sys->rx_pool_sz + 1;
+@@ -1815,7 +1965,7 @@ int ipa_setup_sys_pipe(struct ipa_sys_connect_params *sys_in, u32 *clnt_hdl)
+ 					IPAERR("failed to alloc repl for client %d\n",
+ 							sys_in->client);
+ 					result = -ENOMEM;
+-					goto fail_napi;
++					goto fail_gsi;
+ 				}
+ 				atomic_set(&ep->sys->page_recycle_repl->pending, 0);
+ 				/* For common page pool double the pool size. */
+@@ -1839,6 +1989,7 @@ int ipa_setup_sys_pipe(struct ipa_sys_connect_params *sys_in, u32 *clnt_hdl)
+ 							IPA_GENERIC_RX_PAGE_POOL_SZ_FACTOR;
+ 				IPADBG("Page repl capacity for client:%d, value:%d\n",
+ 						   sys_in->client, ep->sys->page_recycle_repl->capacity);
++				setup.pages = true;
+ 				INIT_LIST_HEAD(&ep->sys->page_recycle_repl->page_repl_head);
+ 				INIT_DELAYED_WORK(&ep->sys->freepage_work, ipa3_schd_freepage_work);
+ 				tasklet_init(&ep->sys->tasklet_find_freepage,
+@@ -1855,7 +2006,7 @@ int ipa_setup_sys_pipe(struct ipa_sys_connect_params *sys_in, u32 *clnt_hdl)
+ 				IPAERR("failed to alloc repl for client %d\n",
+ 					   sys_in->client);
+ 				result = -ENOMEM;
+-				goto fail_page_recycle_repl;
++				goto fail_gsi;
+ 			}
+ 			/* For common page pool triple the pool size. */
+ 			if (ipa3_ctx->wan_common_page_pool &&
+@@ -1877,12 +2028,19 @@ int ipa_setup_sys_pipe(struct ipa_sys_connect_params *sys_in, u32 *clnt_hdl)
+ 				IPADBG("Temp pool capacity for client:%d, value:%u\n",
+ 						sys_in->client,
+ 						atomic_read(&ipa3_ctx->ipa_temp_pool_capacity));
+-				rmnet_mem_register_notifier(&ipa3_rmnet_mem_blk);
+ #endif
+ 			}
+ 			atomic_set(&ep->sys->repl->pending, 0);
+ 			ep->sys->repl->cache = kcalloc(ep->sys->repl->capacity,
+ 					sizeof(void *), GFP_KERNEL);
++			if (!ep->sys->repl->cache) {
++				result = -ENOMEM;
++				goto fail_gsi;
++			}
++#ifdef CONFIG_IPA_RMNET_MEM
++			if (IPA_CLIENT_IS_WAN_CONS(client))
++				rmnet_mem_register_notifier(&ipa3_rmnet_mem_blk);
++#endif
+ 			atomic_set(&ep->sys->repl->head_idx, 0);
+ 			atomic_set(&ep->sys->repl->tail_idx, 0);
+ 
+@@ -1912,6 +2070,7 @@ int ipa_setup_sys_pipe(struct ipa_sys_connect_params *sys_in, u32 *clnt_hdl)
+ 	if (IPA_CLIENT_IS_WLAN_CONS(sys_in->client)) {
+ 		ipa3_alloc_wlan_rx_common_cache(IPA_WLAN_COMM_RX_POOL_LOW);
+ 		atomic_inc(&ipa3_ctx->wc_memb.active_clnt_cnt);
++		setup.wlan = true;
+ 	}
+ 
+ 	ipa3_ctx->skip_ep_cfg_shadow[ipa_ep_idx] = ep->skip_ep_cfg;
+@@ -1921,24 +2080,28 @@ int ipa_setup_sys_pipe(struct ipa_sys_connect_params *sys_in, u32 *clnt_hdl)
+ 				sys_in->client ==
+ 				IPA_CLIENT_APPS_WAN_LOW_LAT_DATA_PROD))
+ 			IPADBG("modem cfg emb pipe flt\n");
+-		else
++		else {
+ 			ipa3_install_dflt_flt_rules(ipa_ep_idx);
++			setup.filters = true;
++		}
+ 	}
+ 
+ 	result = ipa3_enable_data_path(ipa_ep_idx);
+ 	if (result) {
+ 		IPAERR("enable data path failed res=%d ep=%d.\n", result,
+ 			ipa_ep_idx);
+-		goto fail_repl;
++		goto fail_gsi;
+ 	}
+ 
++	setup.path = true;
+ 	result = gsi_start_channel(ep->gsi_chan_hdl);
+ 	if (result != GSI_STATUS_SUCCESS) {
+ 		IPAERR("gsi_start_channel failed res=%d ep=%d.\n", result,
+ 			ipa_ep_idx);
+-		goto fail_gen3;
++		goto fail_gsi;
+ 	}
+ 
++	setup.started = true;
+ 	IPADBG("client %d (ep: %d) connected sys=%pK\n", sys_in->client,
+ 			ipa_ep_idx, ep->sys);
+ 
+@@ -1947,80 +2110,83 @@ int ipa_setup_sys_pipe(struct ipa_sys_connect_params *sys_in, u32 *clnt_hdl)
+ 	 */
+ 	if (IPA_CLIENT_IS_APPS_COAL_CONS(sys_in->client)) {
+ 
+-		const char* str = "";
+-
+-		if (sys_in->client == IPA_CLIENT_APPS_WAN_COAL_CONS) {
+-
+-			str = "wan";
+-
++		if (client == IPA_CLIENT_APPS_WAN_COAL_CONS) {
+ 			qmap_cfg.mux_id_byte_sel = IPA_QMAP_ID_BYTE;
+-
+ 			ipahal_write_reg_fields(IPA_COAL_QMAP_CFG, &qmap_cfg);
+-
+-			if (!sys_in->ext_ioctl_v2) {
+-				sys_in->client = IPA_CLIENT_APPS_WAN_CONS;
+-				sys_in->ipa_ep_cfg = ep_cfg_copy;
+-				result = ipa_setup_sys_pipe(sys_in, &wan_handle);
++		}
++		if (!sys_in->ext_ioctl_v2) {
++			if (client == IPA_CLIENT_APPS_WAN_COAL_CONS) {
++				child.client = IPA_CLIENT_APPS_WAN_CONS;
++			} else {
++				child.client = IPA_CLIENT_APPS_LAN_CONS;
++				child.notify = ipa3_lan_rx_cb;
+ 			}
+-
+-		} else { /* (sys_in->client == IPA_CLIENT_APPS_LAN_COAL_CONS) */
+-
+-			str = "lan";
+-
+-			if (!sys_in->ext_ioctl_v2) {
+-				sys_in->client = IPA_CLIENT_APPS_LAN_CONS;
+-				sys_in->ipa_ep_cfg = ep_cfg_copy;
+-				sys_in->notify = ipa3_lan_rx_cb;
+-				result = ipa_setup_sys_pipe(sys_in, &lan_handle);
++			result = ipa_setup_sys_pipe(&child, &child_handle);
++			if (result) {
++				/* A child whose hardware refused rollback still
++				 * references the parent's event ring and sys.
++				 */
++				if (child_handle != ~0U)
++					goto retain;
++				goto fail_gsi;
+ 			}
+ 		}
+-
+-		if (result) {
+-			IPAERR(
+-				"Failed to setup default %s coalescing pipe\n",
+-				str);
+-			goto fail_repl;
+-		}
+-
+ 		ipa3_default_evict_register();
+ 	}
+ 
+-	if (ep->client == IPA_CLIENT_APPS_WAN_CONS)
++	if (client == IPA_CLIENT_APPS_WAN_CONS) {
++		spin_lock_irqsave(&ipa_peer_lock, flags);
++		if (shared_wan_pm)
++			atomic_set(&ep->sys->curr_polling_state,
++				atomic_read(&ipa3_ctx->ep[wan_coal_ep_id].sys->curr_polling_state));
+ 		smp_store_release(&wan_default_ready, true);
++		spin_unlock_irqrestore(&ipa_peer_lock, flags);
++	}
+ 
+ 	if (!ep->keep_ipa_awake)
+ 		IPA_ACTIVE_CLIENTS_DEC_EP(ep->client);
+ 
+ 	return 0;
+ 
+-fail_gen3:
+-	ipa3_disable_data_path(ipa_ep_idx);
+-fail_repl:
+-	if (IPA_CLIENT_IS_CONS(ep->client) && !ep->sys->common_buff_pool)
+-		ipa3_cleanup_rx(ep->sys);
+-
+-	ep->sys->repl_hdlr = ipa3_replenish_rx_cache;
+-	if (ep->sys->repl && !ep->sys->common_buff_pool) {
+-		kfree(ep->sys->repl);
+-		ep->sys->repl = NULL;
+-	}
+-fail_page_recycle_repl:
+-	if (ep->sys->page_recycle_repl && !ep->sys->common_buff_pool) {
+-		kfree(ep->sys->page_recycle_repl);
+-		ep->sys->page_recycle_repl = NULL;
++fail_gsi:
++	cleanup_rc = ipa3_abort_gsi(ep, ipa_ep_idx, &setup);
++	if (cleanup_rc) {
++		IPAERR("GSI rollback failed ep=%d rc=%d\n", ipa_ep_idx, cleanup_rc);
++		goto retain;
+ 	}
++	if (setup.filters)
++		ipa3_delete_dflt_flt_rules(ipa_ep_idx);
++	if (setup.wlan && atomic_dec_and_test(&ipa3_ctx->wc_memb.active_clnt_cnt))
++		ipa3_cleanup_wlan_rx_common_cache();
++	if (IPA_CLIENT_IS_CONS(client))
++		ipa3_abort_rx(ep->sys, setup.pages);
+ fail_napi:
+-	if (sys_in->client == IPA_CLIENT_APPS_WAN_LOW_LAT_DATA_CONS) {
++	if (setup.rx_napi) {
+ 		napi_disable(&ep->sys->napi_rx);
+ 		netif_napi_del(&ep->sys->napi_rx);
+ 	}
+-	/* Delete NAPI TX object. */
+-	if (ipa3_ctx->tx_napi_enable &&
+-		(IPA_CLIENT_IS_PROD(sys_in->client)))
++	if (setup.tx_napi) {
++		napi_disable(&ep->sys->napi_tx);
+ 		netif_napi_del(&ep->sys->napi_tx);
++	}
+ fail_gen2:
+-	if (!shared_wan_pm)
+-		ipa_pm_deregister(ep->sys->pm_hdl);
++	spin_lock_irqsave(&ipa_peer_lock, flags);
++	ep->valid = 0;
++	spin_unlock_irqrestore(&ipa_peer_lock, flags);
++	if (!setup.new_sys) {
++		/* Preserve the queues, page pool and PM handle across retries. */
++		memset(ep, 0, offsetof(struct ipa3_ep_context, sys));
++		goto fail_and_disable_clocks;
++	}
++	if (setup.pm) {
++		if (setup.started)
++			ipa_pm_deactivate_sync(ep->sys->pm_hdl);
++		if (ipa_pm_deregister(ep->sys->pm_hdl)) {
++			IPAERR("PM deregistration failed for %d\n", client);
++			goto fail_and_disable_clocks;
++		}
++	}
++	kfree(ep->sys->status_stat);
+ fail_pm:
+ 	if (ep->sys->freepage_wq)
+ 		destroy_workqueue(ep->sys->freepage_wq);
+@@ -2030,10 +2196,16 @@ fail_wq2:
+ 	destroy_workqueue(ep->sys->wq);
+ fail_wq:
+ 	kfree(ep->sys);
+-	memset(&ipa3_ctx->ep[ipa_ep_idx], 0, sizeof(struct ipa3_ep_context));
++	memset(ep, 0, sizeof(*ep));
+ fail_and_disable_clocks:
+-	IPA_ACTIVE_CLIENTS_DEC_EP(sys_in->client);
+-	*clnt_hdl = -1;
++	*clnt_hdl = ~0U;
++	IPA_ACTIVE_CLIENTS_DEC_EP(client);
++	goto fail_gen;
++retain:
++	/* Fail closed. Never release callback state behind a live channel. */
++	*clnt_hdl = ipa_ep_idx;
++	if (!ep->keep_ipa_awake)
++		IPA_ACTIVE_CLIENTS_DEC_EP(client);
+ fail_gen:
+ 	IPA_STATS_INC_CNT(ipa3_ctx->stats.pipe_setup_fail_cnt);
+ 	return result;
+@@ -3123,7 +3295,7 @@ int ipa_unregister_notifier(void *fn_ptr)
+ }
+ EXPORT_SYMBOL(ipa_unregister_notifier);
+ 
+- static void ipa3_replenish_rx_page_recycle(struct ipa3_sys_context *sys)
++static void ipa3_fill_page_ring(struct ipa3_sys_context *sys)
+ {
+ 	struct ipa3_rx_pkt_wrapper *rx_pkt;
+ 	int ret;
+@@ -3318,6 +3490,20 @@ EXPORT_SYMBOL(ipa_unregister_notifier);
+ 	return;
+ }
+ 
++static void ipa3_replenish_rx_page_recycle(struct ipa3_sys_context *sys)
++{
++	/* Serialize the first DEFAULT fill with live COAL refills. Both
++	 * consume the same temporary cache head, separate from the list.
++	 */
++	if (ipa3_ctx->wan_common_page_pool && IPA_CLIENT_IS_WAN_CONS(sys->ep->client)) {
++		spin_lock_bh(&ipa_wan_repl_lock);
++		ipa3_fill_page_ring(sys);
++		spin_unlock_bh(&ipa_wan_repl_lock);
++	} else {
++		ipa3_fill_page_ring(sys);
++	}
++}
++
+ static void ipa3_replenish_wlan_rx_cache(struct ipa3_sys_context *sys)
+ {
+ 	struct ipa3_rx_pkt_wrapper *rx_pkt = NULL;
+@@ -3989,15 +4175,14 @@ static void ipa3_cleanup_rx(struct ipa3_sys_context *sys)
+ 			head = (head + 1) % sys->repl->capacity;
+ 		}
+ 
+-		kfree(sys->repl->cache);
+-		kfree(sys->repl);
+-		sys->repl = NULL;
+ #ifdef CONFIG_IPA_RMNET_MEM
+-		if (sys->ep->client == IPA_CLIENT_APPS_WAN_CONS ||
+-			sys->ep->client == IPA_CLIENT_APPS_WAN_COAL_CONS) {
++		if (sys->repl->cache && sys->repl_hdlr == ipa3_replenish_rx_page_recycle &&
++		    IPA_CLIENT_IS_WAN_CONS(sys->ep->client))
+ 			rmnet_mem_unregister_notifier(&ipa3_rmnet_mem_blk);
+-		}
+ #endif
++		kfree(sys->repl->cache);
++		kfree(sys->repl);
++		sys->repl = NULL;
+ 	}
+ }
+ 
+@@ -5759,7 +5944,8 @@ static void ipa3_rx_napi_chain(struct ipa3_sys_context *sys,
+ 					}
+ 					if (smp_load_acquire(&wan_default_ready)) {
+ 						wan_def_sys = ipa3_ctx->ep[ipa_ep_idx].sys;
+-						wan_def_sys->repl_hdlr(wan_def_sys);
++						if (wan_def_sys != sys)
++							wan_def_sys->repl_hdlr(wan_def_sys);
+ 					}
+ 					sys->repl_hdlr(sys);
+ 				}
+@@ -6682,6 +6868,8 @@ static void ipa_gsi_irq_rx_notify_cb(struct gsi_chan_xfer_notify *notify)
+ 	IPADBG_LOW("event %d notified\n", notify->evt_id);
+ 
+ 	sys = (struct ipa3_sys_context *)notify->chan_user_data;
++	if (atomic_read(&sys->ep->disconnect_in_progress))
++		return;
+ 	if (IPA_CLIENT_IS_WAN_CONS(sys->ep->client))
+ 		pr_info_once("F6B5 ipa=gsi_rx coal=%d event=%d\n",
+ 			     sys->ep->client == IPA_CLIENT_APPS_WAN_COAL_CONS,
+@@ -6834,7 +7022,7 @@ fail_alloc_ring:
+ }
+ 
+ static int ipa_gsi_setup_channel(struct ipa_sys_connect_params *in,
+-	struct ipa3_ep_context *ep)
++	struct ipa3_ep_context *ep, struct ipa3_pipe_setup *setup)
+ {
+ 	u32 ring_size;
+ 	int result;
+@@ -6871,63 +7059,50 @@ static int ipa_gsi_setup_channel(struct ipa_sys_connect_params *in,
+ 			WARN_ON(1);
+ 			return -EFAULT;
+ 		}
+-		ipa3_ctx->gsi_evt_comm_ring_rem -= (ring_size);
++		ipa3_ctx->gsi_evt_comm_ring_rem -= ring_size;
++		setup->common_bytes = ring_size;
+ 		ep->gsi_evt_ring_hdl = ipa3_ctx->gsi_evt_comm_hdl;
+ 	} else if (in->client == IPA_CLIENT_APPS_WAN_COAL_CONS) {
+ 		result = ipa_gsi_setup_event_ring(ep,
+ 				IPA_COMMON_EVENT_RING_SIZE, mem_flag);
+ 		if (result)
+-			goto fail_setup_event_ring;
++			return result;
++		setup->event = true;
+ 
+ 	} else if (in->client == IPA_CLIENT_APPS_WAN_CONS &&
+ 		IPA_CLIENT_IS_MAPPED_VALID(IPA_CLIENT_APPS_WAN_COAL_CONS, wan_coal_ep_id)) {
+ 		IPADBG("Wan consumer pipe configured\n");
+-		result = ipa_gsi_setup_coal_def_channel(in, ep,
+-					&ipa3_ctx->ep[wan_coal_ep_id]);
+-		if (result) {
+-			IPAERR("Failed to setup default coal GSI channel\n");
+-			goto fail_setup_event_ring;
+-		}
+-		return result;
++		ep->gsi_evt_ring_hdl = ipa3_ctx->ep[wan_coal_ep_id].gsi_evt_ring_hdl;
++		return ipa_gsi_setup_transfer_ring(ep, ring_size,
++			ipa3_ctx->ep[wan_coal_ep_id].sys, GFP_ATOMIC, setup);
+ 	} else if (in->client == IPA_CLIENT_APPS_LAN_COAL_CONS) {
+ 		result = ipa_gsi_setup_event_ring(ep,
+ 				IPA_COMMON_EVENT_RING_SIZE, mem_flag);
+ 		if (result)
+-			goto fail_setup_event_ring;
++			return result;
++		setup->event = true;
+ 	} else if (in->client == IPA_CLIENT_APPS_LAN_CONS &&
+ 		IPA_CLIENT_IS_MAPPED_VALID(IPA_CLIENT_APPS_LAN_COAL_CONS, lan_coal_ep_id)) {
+ 		IPADBG("Lan consumer pipe configured\n");
+-		result = ipa_gsi_setup_coal_def_channel(in, ep,
+-					&ipa3_ctx->ep[lan_coal_ep_id]);
+-		if (result) {
+-			IPAERR("Failed to setup default coal GSI channel\n");
+-			goto fail_setup_event_ring;
+-		}
+-		return result;
++		ep->gsi_evt_ring_hdl = ipa3_ctx->ep[lan_coal_ep_id].gsi_evt_ring_hdl;
++		return ipa_gsi_setup_transfer_ring(ep, ring_size,
++			ipa3_ctx->ep[lan_coal_ep_id].sys, GFP_ATOMIC, setup);
+ 	} else if ((ep->sys && ep->sys->policy != IPA_POLICY_NOINTR_MODE) ||
+ 			IPA_CLIENT_IS_CONS(ep->client)) {
+ 		result = ipa_gsi_setup_event_ring(ep, ring_size, mem_flag);
+ 		if (result)
+-			goto fail_setup_event_ring;
++			return result;
++		setup->event = true;
+ 	}
+ 	result = ipa_gsi_setup_transfer_ring(ep, ring_size,
+-		ep->sys, mem_flag);
++		ep->sys, mem_flag, setup);
+ 	if (result)
+-		goto fail_setup_transfer_ring;
++		return result;
+ 
+ 	if (ep->client == IPA_CLIENT_MEMCPY_DMA_SYNC_CONS)
+ 		gsi_config_channel_mode(ep->gsi_chan_hdl,
+ 				GSI_CHAN_MODE_POLL);
+ 	return 0;
+-
+-fail_setup_transfer_ring:
+-	if (ep->gsi_mem_info.evt_ring_base_vaddr)
+-		dma_free_coherent(ipa3_ctx->pdev, ep->gsi_mem_info.evt_ring_len,
+-			ep->gsi_mem_info.evt_ring_base_vaddr,
+-			ep->gsi_mem_info.evt_ring_base_addr);
+-fail_setup_event_ring:
+-	IPAERR("Return with err: %d\n", result);
+-	return result;
+ }
+ 
+ static void *ipa3_ring_alloc(struct device *dev, size_t size,
+@@ -7063,7 +7238,8 @@ fail_alloc_rp:
+ }
+ 
+ static int ipa_gsi_setup_transfer_ring(struct ipa3_ep_context *ep,
+-	u32 ring_size, struct ipa3_sys_context *user_data, gfp_t mem_flag)
++	u32 ring_size, struct ipa3_sys_context *user_data, gfp_t mem_flag,
++	struct ipa3_pipe_setup *setup)
+ {
+ 	dma_addr_t dma_addr;
+ 	union __packed gsi_channel_scratch ch_scratch;
+@@ -7095,7 +7271,7 @@ static int ipa_gsi_setup_transfer_ring(struct ipa3_ep_context *ep,
+ 		IPAERR("Failed getting GSI EP info for client=%d\n",
+ 		       ep->client);
+ 		result = -EINVAL;
+-		goto fail_get_gsi_ep_info;
++		return result;
+ 	} else {
+ 		gsi_channel_props.ch_id = gsi_ep_info->ipa_gsi_chan_num;
+ 	}
+@@ -7154,8 +7330,9 @@ static int ipa_gsi_setup_transfer_ring(struct ipa3_ep_context *ep,
+ 		&ep->gsi_chan_hdl);
+ 	if (result != GSI_STATUS_SUCCESS) {
+ 		IPAERR("Failed to alloc GSI chan.\n");
+-		goto fail_alloc_channel;
++		return result;
+ 	}
++	setup->channel = true;
+ 
+ 	memset(&ch_scratch, 0, sizeof(ch_scratch));
+ 	/*
+@@ -7173,60 +7350,11 @@ static int ipa_gsi_setup_transfer_ring(struct ipa3_ep_context *ep,
+ 	if (ipa3_ctx->ipa_hw_type >= IPA_HW_v4_5)
+ 		ch_scratch.gpi.dl_nlo_channel = 0;
+ 	result = gsi_write_channel_scratch(ep->gsi_chan_hdl, ch_scratch);
+-	if (result != GSI_STATUS_SUCCESS) {
++	if (result != GSI_STATUS_SUCCESS)
+ 		IPAERR("failed to write scratch %d\n", result);
+-		goto fail_write_channel_scratch;
+-	}
+-	return 0;
+-
+-fail_write_channel_scratch:
+-	if (gsi_dealloc_channel(ep->gsi_chan_hdl)
+-		!= GSI_STATUS_SUCCESS) {
+-		IPAERR("Failed to dealloc GSI chan.\n");
+-		WARN_ON(1);
+-	}
+-fail_alloc_channel:
+-	dma_free_coherent(ipa3_ctx->pdev, ep->gsi_mem_info.chan_ring_len,
+-			ep->gsi_mem_info.chan_ring_base_vaddr,
+-			ep->gsi_mem_info.chan_ring_base_addr);
+-fail_get_gsi_ep_info:
+-	if (ep->gsi_evt_ring_hdl != ~0) {
+-		gsi_dealloc_evt_ring(ep->gsi_evt_ring_hdl);
+-		ep->gsi_evt_ring_hdl = ~0;
+-	}
+ 	return result;
+ }
+ 
+-static int ipa_gsi_setup_coal_def_channel(struct ipa_sys_connect_params *in,
+-	struct ipa3_ep_context *ep, struct ipa3_ep_context *coal_ep)
+-{
+-	u32 ring_size;
+-	int result;
+-
+-	ring_size = 2 * in->desc_fifo_sz;
+-
+-	/* copy event ring handle */
+-	ep->gsi_evt_ring_hdl = coal_ep->gsi_evt_ring_hdl;
+-
+-	result = ipa_gsi_setup_transfer_ring(ep, ring_size,
+-		coal_ep->sys, GFP_ATOMIC);
+-	if (result) {
+-		if (ep->gsi_mem_info.evt_ring_base_vaddr)
+-			dma_free_coherent(ipa3_ctx->pdev,
+-					ep->gsi_mem_info.chan_ring_len,
+-					ep->gsi_mem_info.chan_ring_base_vaddr,
+-					ep->gsi_mem_info.chan_ring_base_addr);
+-		IPAERR("Destroying WAN_COAL_CONS evt_ring");
+-		if (ep->gsi_evt_ring_hdl != ~0) {
+-			gsi_dealloc_evt_ring(ep->gsi_evt_ring_hdl);
+-			ep->gsi_evt_ring_hdl = ~0;
+-		}
+-		IPAERR("Return with err: %d\n", result);
+-		return result;
+-	}
+-	return 0;
+-}
+-
+ static int ipa_populate_tag_field(struct ipa3_desc *desc,
+ 		struct ipa3_tx_pkt_wrapper *tx_pkt,
+ 		struct ipahal_imm_cmd_pyld **tag_pyld_ret)
+@@ -7435,6 +7563,16 @@ int ipa3_rx_poll(u32 clnt_hdl, int weight)
+ 
+ 	trace_ipa3_napi_poll_entry(ep->client);
+ 
++	if (unlikely(atomic_read(&ep->disconnect_in_progress))) {
++		napi_complete(ep->sys->napi_obj);
++		atomic_set(&ep->sys->curr_polling_state, 0);
++		__ipa3_update_curr_poll_state(ep->client, 0);
++		ipa_pm_deferred_deactivate(ep->sys->pm_hdl);
++		ipa3_dec_release_wakelock();
++		IPA_ACTIVE_CLIENTS_DEC_EP_NO_BLOCK(ep->client);
++		goto out;
++	}
++
+ 	/* v2 starts COAL first. DEFAULT may still be absent or retrying. */
+ 	wan_def_sys = smp_load_acquire(&wan_default_ready) ?
+ 		ipa3_ctx->ep[ipa_ep_idx].sys : NULL;
+diff --git a/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/ipa_utils.c b/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/ipa_utils.c
+index 4d18a2b..f3b04d7 100644
+--- a/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/ipa_utils.c
++++ b/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/ipa_utils.c
+@@ -11020,193 +11020,116 @@ static int __ipa3_alloc_counter_hdl
+ 	return id;
+ }
+ 
++/* Scan through a final occupied sentinel to include a trailing free run.
++ * Array offsets are zero-based, IDs returned to userspace are one-based.
++ */
++static int ipa3_find_counter_span(struct ipa_flt_rt_counter_alloc *span,
++		const bool *used, int capacity, int base)
++{
++	int i, run = 0, longest = 0, start = 0;
++
++	span->start_id = 0;
++	span->end_id = 0;
++	if (!span->num_counters)
++		return 0;
++	for (i = 0; i <= capacity; i++) {
++		if (i < capacity && !used[i]) {
++			if (++run == span->num_counters) {
++				start = i - run + 2;
++				longest = run;
++				break;
++			}
++			continue;
++		}
++		if (run > longest) {
++			start = i - run + 1;
++			longest = run;
++		}
++		run = 0;
++	}
++	if (!longest || (longest < span->num_counters && !span->allow_less))
++		return -ENOMEM;
++	span->num_counters = longest;
++	span->start_id = base + start;
++	span->end_id = base + start + longest - 1;
++	return 0;
++}
++
++static bool ipa3_counter_span_valid(const struct ipa_flt_rt_counter_alloc *span,
++		int capacity, int base)
++{
++	int offset = span->start_id - base - 1;
++
++	return !span->num_counters ||
++		(offset >= 0 && offset + span->num_counters <= capacity &&
++		 span->end_id == span->start_id + span->num_counters - 1);
++}
++
++static void ipa3_mark_counters(struct ipa_ioc_flt_rt_counter_alloc *block, bool used)
++{
++	if (block->hw_counter.num_counters)
++		memset(&ipa3_ctx->flt_rt_counters.used_hw[block->hw_counter.start_id - 1],
++		       used, block->hw_counter.num_counters * sizeof(bool));
++	if (block->sw_counter.num_counters)
++		memset(&ipa3_ctx->flt_rt_counters.used_sw[block->sw_counter.start_id -
++		       IPA_FLT_RT_HW_COUNTER - 1], used,
++		       block->sw_counter.num_counters * sizeof(bool));
++}
++
+ int ipa3_alloc_counter_id(struct ipa_ioc_flt_rt_counter_alloc *header)
+ {
+-	int i, unused_cnt, unused_max, unused_start_id;
+ 	struct ipa_ioc_flt_rt_counter_alloc *counter;
++	int rc;
+ 
+ 	counter = kmem_cache_zalloc(ipa3_ctx->fnr_stats_cache, GFP_KERNEL);
+-	if (!counter) {
+-		IPAERR_RL("failed to alloc fnr stats counter object\n");
+-		spin_unlock(&ipa3_ctx->flt_rt_counters.hdl_lock);
++	if (!counter)
+ 		return -ENOMEM;
+-	}
+-
++	*counter = *header;
+ 	idr_preload(GFP_KERNEL);
+ 	spin_lock(&ipa3_ctx->flt_rt_counters.hdl_lock);
+-	memcpy(counter, header, sizeof(struct ipa_ioc_flt_rt_counter_alloc));
+-
+-	/* allocate hw counters */
+-	counter->hw_counter.start_id = 0;
+-	counter->hw_counter.end_id = 0;
+-	unused_cnt = 0;
+-	unused_max = 0;
+-	unused_start_id = 0;
+-	if (counter->hw_counter.num_counters == 0)
+-		goto sw_counter_alloc;
+-	/* find the start id which can be used for the block */
+-	for (i = 0; i < IPA_FLT_RT_HW_COUNTER; i++) {
+-		if (!ipa3_ctx->flt_rt_counters.used_hw[i])
+-			unused_cnt++;
+-		else {
+-			/* tracking max unused block in case allow less */
+-			if (unused_cnt > unused_max) {
+-				unused_start_id = i - unused_cnt + 2;
+-				unused_max = unused_cnt;
+-			}
+-			unused_cnt = 0;
+-		}
+-		/* find it, break and use this 1st possible block */
+-		if (unused_cnt == counter->hw_counter.num_counters) {
+-			counter->hw_counter.start_id = i - unused_cnt + 2;
+-			counter->hw_counter.end_id = i + 1;
+-			break;
+-		}
+-	}
+-	if (counter->hw_counter.start_id == 0) {
+-		/* if not able to find such a block but allow less */
+-		if (counter->hw_counter.allow_less && unused_max) {
+-			/* give the max possible unused blocks */
+-			counter->hw_counter.num_counters = unused_max;
+-			counter->hw_counter.start_id = unused_start_id;
+-			counter->hw_counter.end_id =
+-				unused_start_id + unused_max - 1;
+-		} else {
+-			/* not able to find such a block */
+-			counter->hw_counter.num_counters = 0;
+-			counter->hw_counter.start_id = 0;
+-			counter->hw_counter.end_id = 0;
+-			goto err;
+-		}
+-	}
+-
+-sw_counter_alloc:
+-	/* allocate sw counters */
+-	counter->sw_counter.start_id = 0;
+-	counter->sw_counter.end_id = 0;
+-	unused_cnt = 0;
+-	unused_max = 0;
+-	unused_start_id = 0;
+-	if (counter->sw_counter.num_counters == 0)
+-		goto mark_hw_cnt;
+-	/* find the start id which can be used for the block */
+-	for (i = 0; i < IPA_FLT_RT_SW_COUNTER; i++) {
+-		if (!ipa3_ctx->flt_rt_counters.used_sw[i])
+-			unused_cnt++;
+-		else {
+-			/* tracking max unused block in case allow less */
+-			if (unused_cnt > unused_max) {
+-				unused_start_id = i - unused_cnt +
+-					2 + IPA_FLT_RT_HW_COUNTER;
+-				unused_max = unused_cnt;
+-			}
+-			unused_cnt = 0;
+-		}
+-		/* find it, break and use this 1st possible block */
+-		if (unused_cnt == counter->sw_counter.num_counters) {
+-			counter->sw_counter.start_id = i - unused_cnt +
+-				2 + IPA_FLT_RT_HW_COUNTER;
+-			counter->sw_counter.end_id =
+-				i + 1 + IPA_FLT_RT_HW_COUNTER;
+-			break;
+-		}
+-	}
+-	if (counter->sw_counter.start_id == 0) {
+-		/* if not able to find such a block but allow less */
+-		if (counter->sw_counter.allow_less && unused_max) {
+-			/* give the max possible unused blocks */
+-			counter->sw_counter.num_counters = unused_max;
+-			counter->sw_counter.start_id = unused_start_id;
+-			counter->sw_counter.end_id =
+-				unused_start_id + unused_max - 1;
+-		} else {
+-			/* not able to find such a block */
+-			counter->sw_counter.num_counters = 0;
+-			counter->sw_counter.start_id = 0;
+-			counter->sw_counter.end_id = 0;
+-			goto err;
+-		}
+-	}
++	rc = ipa3_find_counter_span(&counter->hw_counter,
++		ipa3_ctx->flt_rt_counters.used_hw, IPA_FLT_RT_HW_COUNTER, 0);
++	if (rc)
++		goto out;
++	rc = ipa3_find_counter_span(&counter->sw_counter,
++		ipa3_ctx->flt_rt_counters.used_sw, IPA_FLT_RT_SW_COUNTER,
++		IPA_FLT_RT_HW_COUNTER);
++	if (rc)
++		goto out;
+ 
+-mark_hw_cnt:
+-	/* add hw counters, set used to 1 */
+-	if (counter->hw_counter.num_counters == 0)
+-		goto mark_sw_cnt;
+-	unused_start_id = counter->hw_counter.start_id;
+-	if (unused_start_id < 1 ||
+-		unused_start_id > IPA_FLT_RT_HW_COUNTER) {
+-		IPAERR_RL("unexpected hw_counter start id %d\n",
+-			   unused_start_id);
+-		goto err;
+-	}
+-	for (i = 0; i < counter->hw_counter.num_counters; i++)
+-		ipa3_ctx->flt_rt_counters.used_hw[unused_start_id + i - 1]
+-			= true;
+-mark_sw_cnt:
+-	/* add sw counters, set used to 1 */
+-	if (counter->sw_counter.num_counters == 0)
+-		goto done;
+-	unused_start_id = counter->sw_counter.start_id
+-		- IPA_FLT_RT_HW_COUNTER;
+-	if (unused_start_id < 1 ||
+-		unused_start_id > IPA_FLT_RT_SW_COUNTER) {
+-		IPAERR_RL("unexpected sw_counter start id %d\n",
+-			   unused_start_id);
+-		goto err;
+-	}
+-	for (i = 0; i < counter->sw_counter.num_counters; i++)
+-		ipa3_ctx->flt_rt_counters.used_sw[unused_start_id + i - 1]
+-			= true;
+-done:
+-	/* get a handle from idr for dealloc */
++	/* Commit both bitmaps only after IDR insertion succeeds. */
+ 	counter->hdl = __ipa3_alloc_counter_hdl(counter);
+-	memcpy(header, counter, sizeof(struct ipa_ioc_flt_rt_counter_alloc));
+-	spin_unlock(&ipa3_ctx->flt_rt_counters.hdl_lock);
+-	idr_preload_end();
+-	return 0;
+-
+-err:
+-	counter->hdl = -1;
+-	kmem_cache_free(ipa3_ctx->fnr_stats_cache, counter);
++	if (counter->hdl < 0) {
++		rc = counter->hdl;
++		goto out;
++	}
++	ipa3_mark_counters(counter, true);
++	*header = *counter;
++out:
+ 	spin_unlock(&ipa3_ctx->flt_rt_counters.hdl_lock);
+ 	idr_preload_end();
+-	return -ENOMEM;
++	if (rc)
++		kmem_cache_free(ipa3_ctx->fnr_stats_cache, counter);
++	return rc;
+ }
+ 
+ void ipa3_counter_remove_hdl(int hdl)
+ {
+ 	struct ipa_ioc_flt_rt_counter_alloc *counter;
+-	int offset = 0;
+ 
+ 	spin_lock(&ipa3_ctx->flt_rt_counters.hdl_lock);
+ 	counter = idr_find(&ipa3_ctx->flt_rt_counters.hdl, hdl);
+-	if (counter == NULL) {
+-		IPAERR_RL("unexpected hdl %d\n", hdl);
+-		goto err;
+-	}
+-	/* remove counters belong to this hdl, set used back to 0 */
+-	offset = counter->hw_counter.start_id - 1;
+-	if (offset >= 0 && (offset + counter->hw_counter.num_counters)
+-		< IPA_FLT_RT_HW_COUNTER) {
+-		memset(&ipa3_ctx->flt_rt_counters.used_hw[offset],
+-			   0, counter->hw_counter.num_counters * sizeof(bool));
+-	} else {
+-		IPAERR_RL("unexpected hdl %d\n", hdl);
+-		goto err;
+-	}
+-	offset = counter->sw_counter.start_id - 1 - IPA_FLT_RT_HW_COUNTER;
+-	if (offset >= 0 && (offset + counter->sw_counter.num_counters)
+-		< IPA_FLT_RT_SW_COUNTER) {
+-		memset(&ipa3_ctx->flt_rt_counters.used_sw[offset],
+-		   0, counter->sw_counter.num_counters * sizeof(bool));
+-	} else {
++	if (!counter ||
++	    !ipa3_counter_span_valid(&counter->hw_counter, IPA_FLT_RT_HW_COUNTER, 0) ||
++	    !ipa3_counter_span_valid(&counter->sw_counter, IPA_FLT_RT_SW_COUNTER,
++				     IPA_FLT_RT_HW_COUNTER)) {
+ 		IPAERR_RL("unexpected hdl %d\n", hdl);
+-		goto err;
++		goto out;
+ 	}
+-	/* remove the handle */
++	ipa3_mark_counters(counter, false);
+ 	idr_remove(&ipa3_ctx->flt_rt_counters.hdl, hdl);
+ 	kmem_cache_free(ipa3_ctx->fnr_stats_cache, counter);
+-err:
++out:
+ 	spin_unlock(&ipa3_ctx->flt_rt_counters.hdl_lock);
+ }
+ 
+diff --git a/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/rmnet_ctl_ipa.c b/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/rmnet_ctl_ipa.c
+index c7f4d45..edcab56 100644
+--- a/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/rmnet_ctl_ipa.c
++++ b/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/rmnet_ctl_ipa.c
+@@ -357,6 +357,7 @@ static int __ipa3_setup_apps_low_lat_prod_pipe(bool rmnet_config,
+ 	}
+ 	ipa_low_lat_ep_cfg =
+ 		&rmnet_ctl_ipa3_ctx->apps_to_ipa_low_lat_ep_cfg;
++	memset(ipa_low_lat_ep_cfg, 0, sizeof(*ipa_low_lat_ep_cfg));
+ 	if (rmnet_config && egress_param) {
+ 		/* Open for future cs offload disablement on low lat pipe */
+ 		IPAERR("Configuring low lat prod with rmnet config\n");
+@@ -444,19 +445,14 @@ int ipa3_teardown_apps_low_lat_pipes(void)
+ 			rmnet_ctl_ipa3_ctx->state);
+ 		return -EFAULT;
+ 	}
+-	if (rmnet_ctl_ipa3_ctx->pipe_state == IPA_RMNET_CTL_PIPE_READY ||
+-		rmnet_ctl_ipa3_ctx->state == IPA_RMNET_CTL_START) {
+-		if (rmnet_ctl_ipa3_ctx->cb_info.stop_cb) {
+-			(*(rmnet_ctl_ipa3_ctx->cb_info.stop_cb))
+-				(rmnet_ctl_ipa3_ctx->cb_info.stop_cb_user_data);
+-		} else {
+-			IPAERR("Invalid stop_cb\n");
+-			return -EFAULT;
+-		}
+-		if (rmnet_ctl_ipa3_ctx->state == IPA_RMNET_CTL_PIPE_READY)
+-			rmnet_ctl_ipa3_ctx->state = IPA_RMNET_CTL_NOT_REG;
+-		else
+-			rmnet_ctl_ipa3_ctx->state = IPA_RMNET_CTL_REGD;
++	/* The RX-only bitmask aliases PIPE_READY. Notification is optional. */
++	if (rmnet_ctl_ipa3_ctx->state == IPA_RMNET_CTL_START) {
++		if (rmnet_ctl_ipa3_ctx->cb_info.stop_cb)
++			(*rmnet_ctl_ipa3_ctx->cb_info.stop_cb)(
++				rmnet_ctl_ipa3_ctx->cb_info.stop_cb_user_data);
++		rmnet_ctl_ipa3_ctx->state = IPA_RMNET_CTL_REGD;
++	} else if (rmnet_ctl_ipa3_ctx->state == IPA_RMNET_CTL_PIPE_READY) {
++		rmnet_ctl_ipa3_ctx->state = IPA_RMNET_CTL_NOT_REG;
+ 	}
+ 	if (rmnet_ctl_ipa3_ctx->pipe_state & IPA_RMNET_CTL_PIPE_RX_READY) {
+ 		ret = ipa_teardown_sys_pipe(
+diff --git a/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/rmnet_ipa.c b/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/rmnet_ipa.c
+index be4644d..8fbb4ab 100644
+--- a/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/rmnet_ipa.c
++++ b/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/rmnet_ipa.c
+@@ -1673,6 +1673,7 @@ static int handle3_egress_format(struct net_device *dev,
+ 	}
+ 
+ 	ipa_wan_ep_cfg = &rmnet_ipa3_ctx->apps_to_ipa_ep_cfg;
++	memset(ipa_wan_ep_cfg, 0, sizeof(*ipa_wan_ep_cfg));
+ 	if ((e->u.data) & RMNET_IOCTL_EGRESS_FORMAT_CHECKSUM) {
+ 		IPAWANDBG("UL chksum set\n");
+ 		ipa_wan_ep_cfg->ipa_ep_cfg.hdr.hdr_len = 8;
+@@ -1737,6 +1738,7 @@ static int handle3_egress_format(struct net_device *dev,
+ 		mutex_unlock(&rmnet_ipa3_ctx->pipe_handle_guard);
+ 		return rc;
+ 	}
++	egress_pipe_status[RMNET_EGRESS_DEFAULT].status = IPA_PIPE_SETUP_EXISTS;
+ 	IPAWANDBG("engress WAN pipe setup successfully\n");
+ 	if (ipa3_ctx->rmnet_ctl_enable) {
+ 		rmnet_config = false;
+@@ -1748,6 +1750,7 @@ static int handle3_egress_format(struct net_device *dev,
+ 			mutex_unlock(&rmnet_ipa3_ctx->pipe_handle_guard);
+ 			goto low_lat_fail;
+ 		}
++		egress_pipe_status[RMNET_EGRESS_LOW_LAT_CTRL].status = IPA_PIPE_SETUP_EXISTS;
+ 		IPAWANDBG("engress low lat pipe setup successfully\n");
+ 	}
+ 	mutex_unlock(&rmnet_ipa3_ctx->pipe_handle_guard);
+@@ -2058,6 +2061,7 @@ static void ipa_teardown_pipes(void)
+ 		else
+ 			rmnet_ipa3_ctx->apps_to_ipa3_hdl = -1;
+ 	}
++	rmnet_ipa3_ctx->egress_set = false;
+ 	/* Clear pipe setup info */
+ 	for (j = 0; j < RMNET_EGRESS_MAX; j++) {
+ 		egress_pipe_status[j].ep_type = 0;
+@@ -2116,29 +2120,26 @@ out:
+  */
+ static int ipa3_setup_apps_wan_prod_pipes(
+ 	struct rmnet_egress_param *egress_param,
+-	struct rmnet_ipa_pipe_setup_status *pipe_status,
+ 	struct net_device *dev)
+ {
+ 	struct ipa_sys_connect_params *ipa_wan_ep_cfg;
+ 	int ep_idx;
+ 	int rc = 0;
+ 
+-	if(egress_param->pipe_setup_status == IPA_PIPE_SETUP_EXISTS)
+-		return rc;
+-
+ 	ep_idx = ipa_get_ep_mapping(IPA_CLIENT_APPS_WAN_PROD);
+ 	if (ep_idx == IPA_EP_NOT_ALLOCATED) {
+ 		IPAWANERR("Embedded datapath not supported\n");
+-		return rc;
++		return -ENODEV;
+ 	}
+ 
+ 	if (!egress_param->cs_offload_en && egress_param->ulso_en) {
+ 		/* cs_offload has to be enabled for ULSO */
+ 		IPAWANERR("ULSO enabled but cs_offload not enabled\n");
+-		pipe_status->status = IPA_PIPE_SETUP_FAILURE;
+-		return rc;
++		return -EINVAL;
+ 	}
+ 	ipa_wan_ep_cfg = &rmnet_ipa3_ctx->apps_to_ipa_ep_cfg;
++	/* A failed attempt may have enabled ULSO, offsets or deaggregation. */
++	memset(ipa_wan_ep_cfg, 0, sizeof(*ipa_wan_ep_cfg));
+ 	if (egress_param->cs_offload_en) {
+ 		IPAWANDBG("UL Chksum set\n");
+ 		ipa_wan_ep_cfg->ipa_ep_cfg.hdr.hdr_len = 8;
+@@ -2197,161 +2198,95 @@ static int ipa3_setup_apps_wan_prod_pipes(
+ 	ipa_wan_ep_cfg->int_modc = egress_param->int_modc;
+ 	if (atomic_read(&rmnet_ipa3_ctx->is_ssr)) {
+ 		IPAWANERR("In SSR sequence/recovery\n");
+-		return rc;
++		return -EAGAIN;
+ 	}
+ 
+-	pipe_status->ep_type = RMNET_EGRESS_DEFAULT;
+-
+ 	rc = ipa_setup_sys_pipe(
+ 			ipa_wan_ep_cfg, &rmnet_ipa3_ctx->apps_to_ipa3_hdl);
+ 
+-	if (rc) {
+-		IPAWANERR("failed to setup egress default pipe\n");
+-		pipe_status->status = IPA_PIPE_SETUP_FAILURE;
+-		return rc;
+-	}
++	return rc;
++}
+ 
+-	IPAWANDBG("Egress WAN pipe setup successful\n");
+-	egress_param->pipe_setup_status = IPA_PIPE_SETUP_SUCCESS;
+-	/* caching the success status of the pipe */
+-	pipe_status->status = IPA_PIPE_SETUP_EXISTS;
++/* ioctl_guard serializes the saved configuration and reopen. Never retain
++ * userspace addresses. A split or reordered ioctl must not lose DEFAULT.
++ */
++static void ipa_cache_prod_config(struct rmnet_egress_param *param)
++{
++	u32 i;
+ 
+-	return rc;
++	for (i = 0; i < egress_ioctl_v2_data.number_of_eps; i++)
++		if (egress_param[i].egress_ep_type == param->egress_ep_type)
++			break;
++	if (i >= RMNET_EGRESS_MAX)
++		return;
++	if (i == egress_ioctl_v2_data.number_of_eps)
++		egress_ioctl_v2_data.number_of_eps++;
++	egress_param[i] = *param;
+ }
+ 
+-static int ipa_setup_prod_pipes(struct net_device *dev, bool copy_to_user_needed)
++static int ipa_setup_prod_pipes(struct net_device *dev,
++		struct rmnet_egress_param *params, u32 count)
+ {
+-	int i, j;
++	bool seen[RMNET_EGRESS_MAX] = {};
+ 	int rc = 0;
+-	bool rmnet_config;
++	u32 i;
+ 
+ 	mutex_lock(&rmnet_ipa3_ctx->pipe_handle_guard);
++	for (i = 0; i < count; i++) {
++		struct rmnet_egress_param *p = &params[i];
++		u32 type = p->egress_ep_type;
++		int ret = 0;
+ 
+-	for (i = 0; i < egress_ioctl_v2_data.number_of_eps; i++) {
+-		egress_param[i].pipe_setup_status = IPA_PIPE_SETUP_FAILURE;
+-		IPAWANDBG("cs_offload_en = %d, aggr_en = %d, ulso_en = %d\n",
+-			egress_param[i].cs_offload_en,
+-			egress_param[i].aggr_en,
+-			egress_param[i].ulso_en);
+-		IPAWANDBG("ipid_min_max_idx = %d, int_modt = %d, int_modc = %d\n",
+-			egress_param[i].ipid_min_max_idx,
+-			egress_param[i].int_modt,
+-			egress_param[i].int_modc);
+-		if (egress_param[i].egress_ep_type == RMNET_EGRESS_DEFAULT) {
+-			/* Searching through the static table, if pipe exists already */
+-			for (j = 0; j < RMNET_EGRESS_MAX; j++) {
+-				if (egress_pipe_status[j].ep_type == RMNET_EGRESS_DEFAULT &&
+-					egress_pipe_status[j].status == IPA_PIPE_SETUP_EXISTS) {
+-					IPAWANERR_RL("Receiving egress default ioctl again");
+-					egress_param[i].pipe_setup_status = IPA_PIPE_SETUP_EXISTS;
+-					break;
+-				}
+-			}
+-
+-			rc = ipa3_setup_apps_wan_prod_pipes(&egress_param[i],
+-					&egress_pipe_status[i],
+-					dev);
+-			f6b5_ep(true, false, i, RMNET_EGRESS_DEFAULT,
+-				egress_param[i].pipe_setup_status, rc);
+-
+-			if (rc == -EFAULT) {
+-				IPAWANERR_RL("Failed to setup wan prod pipes\n");
+-				mutex_unlock(&rmnet_ipa3_ctx->pipe_handle_guard);
+-				return rc;
+-			}
+-
+-		} else if (egress_param[i].egress_ep_type ==
+-			RMNET_EGRESS_LOW_LAT_CTRL) {
+-			/* Searching through the static table, if pipe exists already */
+-			for (j = 0; j < RMNET_EGRESS_MAX; j++) {
+-				if (egress_pipe_status[j].ep_type ==
+-					RMNET_EGRESS_LOW_LAT_CTRL &&
+-					egress_pipe_status[j].status == IPA_PIPE_SETUP_EXISTS) {
+-					egress_param[i].pipe_setup_status = IPA_PIPE_SETUP_EXISTS;
+-					IPAWANERR_RL("Receiving egress low lat ioctl again");
+-					break;
+-				}
+-			}
+-
+-			if (ipa3_ctx->rmnet_ctl_enable &&
+-				(egress_param[i].pipe_setup_status == IPA_PIPE_SETUP_EXISTS)) {
+-				f6b5_ep(true, false, i, RMNET_EGRESS_LOW_LAT_CTRL,
+-					IPA_PIPE_SETUP_EXISTS, 0);
+-				continue;
+-			}
+-
+-			egress_pipe_status[i].ep_type = RMNET_EGRESS_LOW_LAT_CTRL;
+-
+-			rmnet_config = true;
+-			rc = ipa3_setup_apps_low_lat_prod_pipe(
+-					rmnet_config, &egress_param[i]);
+-			f6b5_ep(true, false, i, RMNET_EGRESS_LOW_LAT_CTRL, rc ?
+-				IPA_PIPE_SETUP_FAILURE : IPA_PIPE_SETUP_SUCCESS, rc);
+-			if (rc) {
+-				IPAWANERR_RL("failed to setup egress low lat endpoint\n");
+-				egress_pipe_status[i].status = IPA_PIPE_SETUP_FAILURE;
+-				continue;
+-			}
+-			IPAWANDBG("Egress LOW LAT CTRL pipe setup successfully\n");
+-			egress_param[i].pipe_setup_status = IPA_PIPE_SETUP_SUCCESS;
+-			/* caching the success status of the pipe */
+-			egress_pipe_status[i].status = IPA_PIPE_SETUP_EXISTS;
+-
+-		} else if (egress_param[i].egress_ep_type ==
+-			RMNET_EGRESS_LOW_LAT_DATA) {
+-			/* Searching through the static table, if pipe exists already */
+-			for (j = 0; j < RMNET_EGRESS_MAX; j++) {
+-				if (egress_pipe_status[j].ep_type ==
+-					RMNET_EGRESS_LOW_LAT_DATA &&
+-					egress_pipe_status[j].status == IPA_PIPE_SETUP_EXISTS) {
+-					egress_param[i].pipe_setup_status = IPA_PIPE_SETUP_EXISTS;
+-					IPAWANERR_RL("Receiving egress low lat data ioctl again");
+-					break;
+-				}
+-			}
+-
+-			if (ipa3_ctx->rmnet_ll_enable &&
+-				(egress_param[i].pipe_setup_status == IPA_PIPE_SETUP_EXISTS)) {
+-				f6b5_ep(true, false, i, RMNET_EGRESS_LOW_LAT_DATA,
+-					IPA_PIPE_SETUP_EXISTS, 0);
+-				continue;
+-			}
+-
+-			egress_pipe_status[i].ep_type = RMNET_EGRESS_LOW_LAT_DATA;
+-
+-			rc = ipa3_setup_apps_low_lat_data_prod_pipe(
+-					&egress_param[i], dev);
+-			f6b5_ep(true, false, i, RMNET_EGRESS_LOW_LAT_DATA, rc ?
+-				IPA_PIPE_SETUP_FAILURE : IPA_PIPE_SETUP_SUCCESS, rc);
+-			if (rc) {
+-				IPAWANERR("failed to setup egress low lat data endpoint\n");
+-				egress_pipe_status[i].status = IPA_PIPE_SETUP_FAILURE;
+-				continue;
+-			}
+-			IPAWANDBG("Egress LOW LAT DATA pipe setup successfully\n");
+-			egress_param[i].pipe_setup_status = IPA_PIPE_SETUP_SUCCESS;
+-			/* caching the success status of the pipe */
+-			egress_pipe_status[i].status = IPA_PIPE_SETUP_EXISTS;
+-		} else {
+-			IPAWANERR_RL("Egress ep type not defined");
+-			f6b5_ep(true, false, i, egress_param[i].egress_ep_type,
+-				IPA_PIPE_SETUP_FAILURE, -EINVAL);
++		p->pipe_setup_status = IPA_PIPE_SETUP_FAILURE;
++		if (type >= RMNET_EGRESS_MAX) {
++			ret = -EINVAL;
++			goto report;
+ 		}
+-	}
+-
+-	if (copy_to_user_needed) {
+-		if (copy_to_user(u64_to_user_ptr(egress_ioctl_v2_data.egress_param_ptr),
+-			&egress_param,
+-			sizeof(struct rmnet_egress_param) * egress_ioctl_v2_data.number_of_eps)) {
+-			IPAWANERR_RL("Egress copy to user failed\n");
+-			mutex_unlock(&rmnet_ipa3_ctx->pipe_handle_guard);
+-			return -EFAULT;
++		if (egress_pipe_status[type].status == IPA_PIPE_SETUP_EXISTS) {
++			p->pipe_setup_status = IPA_PIPE_SETUP_EXISTS;
++			goto report;
+ 		}
+-	}
+-	prod_pipes_setup_complete = true;
++		if (seen[type]) {
++			ret = -EINVAL;
++			goto report;
++		}
++		seen[type] = true;
++		ipa_cache_prod_config(p);
++		if (atomic_read(&rmnet_ipa3_ctx->is_ssr)) {
++			ret = -EAGAIN;
++			goto report;
++		}
++		switch (type) {
++		case RMNET_EGRESS_DEFAULT:
++			ret = ipa3_setup_apps_wan_prod_pipes(p, dev);
++			break;
++		case RMNET_EGRESS_LOW_LAT_CTRL:
++			ret = ipa3_ctx->rmnet_ctl_enable ?
++				ipa3_setup_apps_low_lat_prod_pipe(true, p) : -ENODEV;
++			break;
++		case RMNET_EGRESS_LOW_LAT_DATA:
++			ret = ipa3_ctx->rmnet_ll_enable ?
++				ipa3_setup_apps_low_lat_data_prod_pipe(p, dev) : -ENODEV;
++			break;
++		default:
++			ret = -EINVAL;
++		}
++		if (!ret) {
++			p->pipe_setup_status = IPA_PIPE_SETUP_SUCCESS;
++			egress_pipe_status[type].ep_type = type;
++			egress_pipe_status[type].status = IPA_PIPE_SETUP_EXISTS;
++		}
++report:
++		f6b5_ep(true, false, i, type, p->pipe_setup_status, ret);
++		if (type == RMNET_EGRESS_DEFAULT && ret && !rc)
++			rc = ret;
++	}
++	prod_pipes_setup_complete =
++		egress_pipe_status[RMNET_EGRESS_DEFAULT].status == IPA_PIPE_SETUP_EXISTS;
++	rmnet_ipa3_ctx->egress_set = prod_pipes_setup_complete;
++	if (!prod_pipes_setup_complete && !rc)
++		rc = -EAGAIN;
+ 	mutex_unlock(&rmnet_ipa3_ctx->pipe_handle_guard);
+-
+-	rmnet_ipa3_ctx->egress_set = true;
+ 	return rc;
+ }
+ 
+@@ -2382,15 +2317,18 @@ static int handle3_egress_format_v2(struct net_device *dev,
+ 
+ 	mutex_lock(&rmnet_ipa3_ctx->ioctl_guard);
+ 	if (rmnet_ipa3_ctx->removing || atomic_read(&rmnet_ipa3_ctx->is_ssr)) {
++		u32 i;
++
++		for (i = 0; i < req.number_of_eps; i++)
++			params[i].pipe_setup_status = IPA_PIPE_SETUP_FAILURE;
+ 		rc = -EAGAIN;
+-		goto out;
++	} else {
++		rc = ipa_setup_prod_pipes(dev, params, req.number_of_eps);
+ 	}
+-	egress_ioctl_v2_data = req;
+-	memcpy(egress_param, params, sizeof(*params) * req.number_of_eps);
+-	rc = prod_pipes_setup_complete ? 0 : ipa_setup_prod_pipes(dev, true);
+-	egress_ioctl_v2_data.egress_param_ptr = 0;
+-out:
+ 	mutex_unlock(&rmnet_ipa3_ctx->ioctl_guard);
++	if (copy_to_user(u64_to_user_ptr(req.egress_param_ptr), params,
++			 sizeof(*params) * req.number_of_eps))
++		return -EFAULT;
+ 	return rc;
+ }
+ 
+@@ -2977,7 +2915,8 @@ static int __ipa_wwan_open(struct net_device *dev)
+ 		reinit_completion(&wwan_ptr->resource_granted_completion);
+ 
+ 	if (egress_ioctl_v2_data.number_of_eps > 0 && !prod_pipes_setup_complete)  {
+-		rc = ipa_setup_prod_pipes(dev, false);
++		rc = ipa_setup_prod_pipes(dev, egress_param,
++				egress_ioctl_v2_data.number_of_eps);
+ 		if (rc) {
+ 			IPAWANERR("Setup WWAN Producer Pipes failed\n");
+ 			return rc;
+diff --git a/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/rmnet_ll_ipa.c b/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/rmnet_ll_ipa.c
+index b757f33..b0c6c41 100644
+--- a/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/rmnet_ll_ipa.c
++++ b/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/rmnet_ll_ipa.c
+@@ -508,6 +508,7 @@ int ipa3_setup_apps_low_lat_data_prod_pipe(
+ 	}
+ 	ipa_low_lat_data_ep_cfg =
+ 		&rmnet_ll_ipa3_ctx->apps_to_ipa_low_lat_data_ep_cfg;
++	memset(ipa_low_lat_data_ep_cfg, 0, sizeof(*ipa_low_lat_data_ep_cfg));
+ 	if (egress_param) {
+ 		/* Open for future cs offload disablement on low lat pipe */
+ 		IPAERR("Configuring low lat data prod with rmnet config\n");
+@@ -593,19 +594,14 @@ int ipa3_teardown_apps_low_lat_data_pipes(void)
+ 			rmnet_ll_ipa3_ctx->state);
+ 		return -EFAULT;
+ 	}
+-	if (rmnet_ll_ipa3_ctx->pipe_state == IPA_RMNET_LL_PIPE_READY ||
+-		rmnet_ll_ipa3_ctx->state == IPA_RMNET_LL_START) {
+-		if (rmnet_ll_ipa3_ctx->cb_info.stop_cb) {
+-			(*(rmnet_ll_ipa3_ctx->cb_info.stop_cb))
+-				(rmnet_ll_ipa3_ctx->cb_info.stop_cb_user_data);
+-		} else {
+-			IPAERR("Invalid stop_cb\n");
+-			return -EFAULT;
+-		}
+-		if (rmnet_ll_ipa3_ctx->state == IPA_RMNET_LL_PIPE_READY)
+-			rmnet_ll_ipa3_ctx->state = IPA_RMNET_LL_NOT_REG;
+-		else
+-			rmnet_ll_ipa3_ctx->state = IPA_RMNET_LL_REGD;
++	/* The RX-only bitmask aliases PIPE_READY. Notification is optional. */
++	if (rmnet_ll_ipa3_ctx->state == IPA_RMNET_LL_START) {
++		if (rmnet_ll_ipa3_ctx->cb_info.stop_cb)
++			(*rmnet_ll_ipa3_ctx->cb_info.stop_cb)(
++				rmnet_ll_ipa3_ctx->cb_info.stop_cb_user_data);
++		rmnet_ll_ipa3_ctx->state = IPA_RMNET_LL_REGD;
++	} else if (rmnet_ll_ipa3_ctx->state == IPA_RMNET_LL_PIPE_READY) {
++		rmnet_ll_ipa3_ctx->state = IPA_RMNET_LL_NOT_REG;
+ 	}
+ 	if (rmnet_ll_ipa3_ctx->pipe_state & IPA_RMNET_LL_PIPE_RX_READY) {
+ 		ret = ipa_teardown_sys_pipe(

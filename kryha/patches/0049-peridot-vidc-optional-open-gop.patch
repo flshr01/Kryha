@@ -1,0 +1,11 @@
+--- a/soc-repo/vendor/video/driver/platform/common/src/msm_vidc_platform.c
++++ b/soc-repo/vendor/video/driver/platform/common/src/msm_vidc_platform.c
+@@ -2281,7 +2281,7 @@
+ 				      ENH_LAYER_COUNT, &enh_layer_count, __func__))
+ 		return -EINVAL;
+ 
+-	if (inst->codec == MSM_VIDC_HEVC) {
++	if (inst->codec == MSM_VIDC_HEVC && is_valid_cap(inst, OPEN_GOP)) {
+ 		if (msm_vidc_get_parent_value(inst, GOP_SIZE,
+ 			OPEN_GOP, &enable_opengop, __func__))
+ 			return -EINVAL;

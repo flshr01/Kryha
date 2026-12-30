@@ -1,0 +1,111 @@
+diff --git a/soc-repo/qcom/opensource/camera-kernel/drivers/cam_smmu/cam_smmu_api.c b/soc-repo/qcom/opensource/camera-kernel/drivers/cam_smmu/cam_smmu_api.c
+--- a/soc-repo/qcom/opensource/camera-kernel/drivers/cam_smmu/cam_smmu_api.c
++++ b/soc-repo/qcom/opensource/camera-kernel/drivers/cam_smmu/cam_smmu_api.c
+@@ -2452,7 +2452,7 @@
+ 		goto err_put;
+ 	}
+ 
+-	buf_info->table = dma_buf_map_attachment(buf_info->attach,
++	buf_info->table = dma_buf_map_attachment_unlocked(buf_info->attach,
+ 		DMA_BIDIRECTIONAL);
+ 	if (IS_ERR_OR_NULL(buf_info->table)) {
+ 		rc = PTR_ERR(buf_info->table);
+@@ -2486,7 +2486,7 @@
+ 	return rc;
+ 
+ err_unmap_sg:
+-	dma_buf_unmap_attachment(buf_info->attach,
++	dma_buf_unmap_attachment_unlocked(buf_info->attach,
+ 		buf_info->table,
+ 		DMA_BIDIRECTIONAL);
+ err_detach:
+@@ -2594,7 +2594,7 @@
+ 			region_info->iova_len);
+ 	}
+ 
+-	dma_buf_unmap_attachment(buf_info->attach,
++	dma_buf_unmap_attachment_unlocked(buf_info->attach,
+ 		buf_info->table, DMA_BIDIRECTIONAL);
+ 	dma_buf_detach(buf_info->buf, buf_info->attach);
+ 	*is_buf_allocated = false;
+@@ -2683,7 +2683,7 @@
+ 	}
+ 
+ 	if (region_id == CAM_SMMU_REGION_SHARED) {
+-		table = dma_buf_map_attachment(attach, dma_dir);
++		table = dma_buf_map_attachment_unlocked(attach, dma_dir);
+ 		if (IS_ERR_OR_NULL(table)) {
+ 			rc = PTR_ERR(table);
+ 			CAM_ERR(CAM_SMMU, "Error: dma map attachment failed");
+@@ -2733,7 +2733,7 @@
+ 		if (!dis_delayed_unmap)
+ 			attach->dma_map_attrs |= DMA_ATTR_DELAYED_UNMAP;
+ 
+-		table = dma_buf_map_attachment(attach, dma_dir);
++		table = dma_buf_map_attachment_unlocked(attach, dma_dir);
+ 		if (IS_ERR_OR_NULL(table)) {
+ 			rc = PTR_ERR(table);
+ 			CAM_ERR(CAM_SMMU,
+@@ -2808,7 +2808,7 @@
+ 
+ 	/* Unmap the mapping in dma region as this is not used anyway */
+ 	if (region_id == CAM_SMMU_REGION_SHARED)
+-		dma_buf_unmap_attachment(attach, table, dma_dir);
++		dma_buf_unmap_attachment_unlocked(attach, table, dma_dir);
+ 
+ 	return 0;
+ 
+@@ -2823,7 +2823,7 @@
+ 			*len_ptr);
+ 	}
+ err_unmap_sg:
+-	dma_buf_unmap_attachment(attach, table, dma_dir);
++	dma_buf_unmap_attachment_unlocked(attach, table, dma_dir);
+ err_detach:
+ 	dma_buf_detach(buf, attach);
+ err_out:
+@@ -2965,7 +2965,7 @@
+ 			mapping_info->attach->dma_map_attrs |=
+ 				DMA_ATTR_SKIP_CPU_SYNC;
+ 
+-		dma_buf_unmap_attachment(mapping_info->attach,
++		dma_buf_unmap_attachment_unlocked(mapping_info->attach,
+ 			mapping_info->table, mapping_info->dir);
+ 		iommu_cb_set.cb_info[idx].io_mapping_size -= mapping_info->len;
+ 	}
+@@ -3554,7 +3554,7 @@
+ 
+ 	/*
+ 	 * ion_phys() is deprecated. call dma_buf_attach() and
+-	 * dma_buf_map_attachment() to get the buffer's physical
++	 * dma_buf_map_attachment_unlocked() to get the buffer's physical
+ 	 * address.
+ 	 */
+ 	attach = dma_buf_attach(dmabuf, iommu_cb_set.cb_info[idx].dev);
+@@ -3573,7 +3573,7 @@
+ 		attach->dma_map_attrs =
+ 			cam_update_dma_map_attributes(attach->dma_map_attrs);
+ 
+-	table = dma_buf_map_attachment(attach, dma_dir);
++	table = dma_buf_map_attachment_unlocked(attach, dma_dir);
+ 	if (IS_ERR_OR_NULL(table)) {
+ 		CAM_ERR(CAM_SMMU, "Error: dma buf map attachment failed");
+ 		rc = PTR_ERR(table);
+@@ -3620,7 +3620,7 @@
+ 	return 0;
+ 
+ err_unmap_sg:
+-	dma_buf_unmap_attachment(attach, table, dma_dir);
++	dma_buf_unmap_attachment_unlocked(attach, table, dma_dir);
+ err_detach:
+ 	dma_buf_detach(dmabuf, attach);
+ err_out:
+@@ -3721,7 +3721,7 @@
+ 	mapping_info->attach->dma_map_attrs |= DMA_ATTR_SKIP_CPU_SYNC;
+ 
+ 	/* iommu buffer clean up */
+-	dma_buf_unmap_attachment(mapping_info->attach,
++	dma_buf_unmap_attachment_unlocked(mapping_info->attach,
+ 		mapping_info->table, mapping_info->dir);
+ 	dma_buf_detach(mapping_info->buf, mapping_info->attach);
+ 	mapping_info->buf = NULL;

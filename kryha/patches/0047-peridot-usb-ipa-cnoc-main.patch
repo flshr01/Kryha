@@ -1,0 +1,14 @@
+diff --git a/src-dt/qcom/cliffs-usb.dtsi b/src-dt/qcom/cliffs-usb.dtsi
+--- a/src-dt/qcom/cliffs-usb.dtsi
++++ b/src-dt/qcom/cliffs-usb.dtsi
+@@ -47,9 +47,9 @@
+ 			0x1a4>; /* GSI_IF_STS */
+ 
+ 		interconnect-names = "usb-ddr", "usb-ipa", "ddr-usb";
+ 		interconnects = <&aggre1_noc MASTER_USB3_0 &mc_virt SLAVE_EBI1>,
+-				<&aggre1_noc MASTER_USB3_0 &cnoc_cfg SLAVE_IPA_CFG>,
++				<&aggre1_noc MASTER_USB3_0 &cnoc_main SLAVE_IPA_CFG>,
+ 				<&gem_noc MASTER_APPSS_PROC &cnoc_cfg SLAVE_USB3_0>;
+ 
+ 		usb-role-switch;
+ 

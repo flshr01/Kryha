@@ -1,0 +1,31 @@
+diff --git a/soc-repo/qcom/opensource/camera-kernel/drivers/cam_req_mgr/cam_req_mgr_core.h b/soc-repo/qcom/opensource/camera-kernel/drivers/cam_req_mgr/cam_req_mgr_core.h
+--- a/soc-repo/qcom/opensource/camera-kernel/drivers/cam_req_mgr/cam_req_mgr_core.h
++++ b/soc-repo/qcom/opensource/camera-kernel/drivers/cam_req_mgr/cam_req_mgr_core.h
+@@ -53,7 +53,7 @@
+ 
+ #define REQ_MAXIMUM_BUBBLE_TIMES   2
+ 
+-#define CAM_REQ_MGR_HALF_FRAME_DURATION(frame_duration) (frame_duration / 2)
++#define CAM_REQ_MGR_HALF_FRAME_DURATION(frame_duration) ((frame_duration) / 2)
+ 
+ /* Number of words for dumping req state info*/
+ #define CAM_CRM_DUMP_EVENT_NUM_WORDS  6
+diff --git a/soc-repo/qcom/opensource/camera-kernel/drivers/cam_req_mgr/cam_req_mgr_core.c b/soc-repo/qcom/opensource/camera-kernel/drivers/cam_req_mgr/cam_req_mgr_core.c
+--- a/soc-repo/qcom/opensource/camera-kernel/drivers/cam_req_mgr/cam_req_mgr_core.c
++++ b/soc-repo/qcom/opensource/camera-kernel/drivers/cam_req_mgr/cam_req_mgr_core.c
+@@ -2232,9 +2232,12 @@
+ 		link->prev_sof_timestamp = link->sof_timestamp;
+ 		link->sof_timestamp = trigger_data->sof_timestamp_val;
+ 
+-		/* Use half frame interval to detect the WQ congestion */
+-		wq_sched_timeout = CAM_REQ_MGR_HALF_FRAME_DURATION(link->sof_timestamp -
+-			link->prev_sof_timestamp) / CAM_COMMON_NS_PER_MS;
++		/* Only two increasing SOF samples define a frame interval. */
++		if (link->prev_sof_timestamp &&
++		    link->sof_timestamp > link->prev_sof_timestamp)
++			wq_sched_timeout = CAM_REQ_MGR_HALF_FRAME_DURATION(
++				link->sof_timestamp - link->prev_sof_timestamp) /
++				CAM_COMMON_NS_PER_MS;
+ 
+ 		/* Check for WQ congestion */
+ 		if (jiffies_to_msecs(jiffies -

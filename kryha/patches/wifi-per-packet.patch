@@ -1,0 +1,31 @@
+diff --git a/soc-repo/vendor/wlan/qcacld-3.0/components/dp/core/src/wlan_dp_txrx.c b/soc-repo/vendor/wlan/qcacld-3.0/components/dp/core/src/wlan_dp_txrx.c
+--- a/soc-repo/vendor/wlan/qcacld-3.0/components/dp/core/src/wlan_dp_txrx.c
++++ b/soc-repo/vendor/wlan/qcacld-3.0/components/dp/core/src/wlan_dp_txrx.c
+@@ -1927,15 +1927,12 @@
+ 	qdf_nbuf_t next = NULL;
+ 	unsigned int cpu_index;
+ 	struct qdf_mac_addr *mac_addr, *dest_mac_addr;
+-	bool wake_lock = false;
+-	bool track_arp = false;
+ 	bool is_arp_req;
+ 	enum qdf_proto_subtype subtype = QDF_PROTO_INVALID;
+ 	bool is_eapol, send_over_nl;
+ 	bool is_dhcp, is_ip_mcast;
+ 	struct dp_tx_rx_stats *stats;
+ 	struct wlan_objmgr_vdev *vdev;
+-	uint8_t pkt_type;
+ 
+ 	/* Sanity check on inputs */
+ 	if (qdf_unlikely((!dp_link_context) || (!rxBuf))) {
+@@ -1953,6 +1950,11 @@
+ 	next = rxBuf;
+ 
+ 	while (next) {
++		/* RX policy and connectivity accounting apply to this packet only. */
++		bool wake_lock = false;
++		bool track_arp = false;
++		uint8_t pkt_type = 0;
++
+ 		nbuf = next;
+ 		next = qdf_nbuf_next(nbuf);
+ 		qdf_nbuf_set_next(nbuf, NULL);

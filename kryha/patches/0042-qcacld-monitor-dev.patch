@@ -1,0 +1,15 @@
+diff --git a/soc-repo/vendor/wlan/qcacld-3.0/core/hdd/src/wlan_hdd_cfg80211.c b/soc-repo/vendor/wlan/qcacld-3.0/core/hdd/src/wlan_hdd_cfg80211.c
+--- a/soc-repo/vendor/wlan/qcacld-3.0/core/hdd/src/wlan_hdd_cfg80211.c
++++ b/soc-repo/vendor/wlan/qcacld-3.0/core/hdd/src/wlan_hdd_cfg80211.c
+@@ -33321,7 +33321,10 @@ static int __wlan_hdd_cfg80211_set_mon_ch(struct wiphy *wiphy,
+ 	return 0;
+ }
+ 
+-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 13, 0))
++/* The two pinned Android 16 ACKs also pass the monitor netdev. */
++#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 13, 0)) || \
++	(LINUX_VERSION_CODE == KERNEL_VERSION(6, 12, 122)) || \
++	(LINUX_VERSION_CODE == KERNEL_VERSION(6, 12, 123))
+ /*
+  * wlan_hdd_cfg80211_set_mon_ch() - Set monitor mode capture channel
+  * @wiphy: Handle to struct wiphy to get handle to module context.

@@ -1,0 +1,20 @@
+--- a/soc-repo/vendor/wlan/qcacld-3.0/core/wma/src/wma_utils.c
++++ b/soc-repo/vendor/wlan/qcacld-3.0/core/wma/src/wma_utils.c
+@@ -892,13 +892,13 @@
+ 	}
+ 
+ #if defined(QCA_WIFI_QCA6750)
+-	/* Older single-link firmware can omit the diagnostic ext2 TLV. */
++	/* Older single-link firmware can omit the diagnostic ext2 TLV.
++	 * The early return above already bounds data_len by num_data
++	 * and the WMI message capacity for both event formats.
++	 */
+ 	legacy_single = (param_buf->num_partner_link_stats == 0) &&
+ 			(param_buf->num_stats_ext2_data == 0) &&
+ 			param_buf->data && (stats_ext_info->data_len > 0) &&
+-			(stats_ext_info->data_len <= param_buf->num_data) &&
+-			(stats_ext_info->data_len <= (WMI_SVC_MSG_MAX_SIZE -
+-			 WMI_TLV_HDR_SIZE - sizeof(*stats_ext_info))) &&
+ 			(stats_ext_info->data_type == WMI_STATS_EXT_EVENT_DATA_TYPE_OPAQUE ||
+ 			 (stats_ext_info->data_type == WMI_STATS_EXT_EVENT_DATA_TYPE_VDEV_EXT &&
+ 			  stats_ext_info->data_len >= sizeof(wmi_stats_ext_event_vdev_ext_t)));

@@ -1,0 +1,669 @@
+diff --git a/soc-repo/Kbuild b/soc-repo/Kbuild
+index 31dc828..3efe4d3 100644
+--- a/soc-repo/Kbuild
++++ b/soc-repo/Kbuild
+@@ -140,7 +140,6 @@ CFLAGS_drivers/thermal/qcom/qti_bcl_pmic5.o += -I$(src)/drivers/thermal/qcom
+ CFLAGS_drivers/thermal/qcom/qti_bcl_stats.o += -I$(src)/drivers/thermal/qcom
+ obj-m += drivers/power/reset/qcom-dload-mode.o
+ CFLAGS_drivers/power/reset/qcom-dload-mode.o += -I$(src)/drivers/power/reset
+-obj-m += drivers/staging/android/ashmem.o
+ CFLAGS_drivers/staging/android/ashmem.o += -I$(src)/drivers/staging/android
+ obj-m += drivers/soc/qcom/crm.o
+ CFLAGS_drivers/soc/qcom/crm.o += -I$(src)/drivers/soc/qcom
+@@ -448,108 +447,6 @@ CFLAGS_vendor/graphics/governor_gpubw_mon.o += -I$(src)/vendor/graphics -I$(src)
+ CFLAGS_vendor/graphics/adreno_compat.o += -I$(src)/vendor/graphics -I$(src)/vendor/graphics/include -I$(src)/vendor/graphics/include/linux -I$(src)/vendor/mm/hw_fence/include -I$(srctree)/drivers/devfreq
+ CFLAGS_vendor/graphics/adreno_debugfs.o += -I$(src)/vendor/graphics -I$(src)/vendor/graphics/include -I$(src)/vendor/graphics/include/linux -I$(src)/vendor/mm/hw_fence/include -I$(srctree)/drivers/devfreq
+ CFLAGS_vendor/graphics/adreno_profile.o += -I$(src)/vendor/graphics -I$(src)/vendor/graphics/include -I$(src)/vendor/graphics/include/linux -I$(src)/vendor/mm/hw_fence/include -I$(srctree)/drivers/devfreq
+-obj-m += vendor/display/msm_drm.o
+-vendor/display/msm_drm-y := vendor/display/msm/sde/sde_crtc.o vendor/display/msm/sde/sde_encoder.o vendor/display/msm/sde/sde_encoder_dce.o vendor/display/msm/sde/sde_encoder_phys_vid.o vendor/display/msm/sde/sde_encoder_phys_cmd.o vendor/display/msm/sde/sde_irq.o vendor/display/msm/sde/sde_core_irq.o vendor/display/msm/sde/sde_core_perf.o vendor/display/msm/sde/sde_rm.o vendor/display/msm/sde/sde_kms_utils.o vendor/display/msm/sde/sde_kms.o vendor/display/msm/sde/sde_plane.o vendor/display/msm/sde/sde_connector.o vendor/display/msm/sde/sde_color_processing.o vendor/display/msm/sde/sde_vbif.o vendor/display/msm/sde_dbg.o vendor/display/msm/sde_dbg_evtlog.o vendor/display/msm/sde_io_util.o vendor/display/msm/sde_vm_event.o vendor/display/msm/sde/sde_hw_reg_dma_v1_color_proc.o vendor/display/msm/sde/sde_hw_color_proc_v4.o vendor/display/msm/sde/sde_hw_ad4.o vendor/display/msm/sde/sde_hw_uidle.o vendor/display/msm/sde_edid_parser.o vendor/display/msm/sde/sde_hw_catalog.o vendor/display/msm/sde/sde_hw_cdm.o vendor/display/msm/sde/sde_hw_dspp.o vendor/display/msm/sde/sde_hw_intf.o vendor/display/msm/sde/sde_hw_lm.o vendor/display/msm/sde/sde_hw_ctl.o vendor/display/msm/sde/sde_hw_util.o vendor/display/msm/sde/sde_hw_sspp_v1.o vendor/display/msm/sde/sde_hw_sspp.o vendor/display/msm/sde/sde_hw_wb.o vendor/display/msm/sde/sde_hw_pingpong.o vendor/display/msm/sde/sde_hw_top.o vendor/display/msm/sde/sde_hw_interrupts.o vendor/display/msm/sde/sde_hw_vbif.o vendor/display/msm/sde/sde_formats.o vendor/display/msm/sde_power_handle.o vendor/display/msm/sde/sde_hw_color_processing_v1_7.o vendor/display/msm/sde/sde_reg_dma.o vendor/display/msm/sde/sde_hw_reg_dma_v1.o vendor/display/msm/sde/sde_hw_dsc.o vendor/display/msm/sde/sde_hw_dsc_1_2.o vendor/display/msm/sde/sde_hw_vdc.o vendor/display/msm/sde/sde_hw_ds.o vendor/display/msm/sde/sde_fence.o vendor/display/msm/sde/sde_hw_qdss.o vendor/display/msm/sde_dsc_helper.o vendor/display/msm/sde_vdc_helper.o vendor/display/msm/sde/sde_hw_dnsc_blur.o vendor/display/msm/sde/sde_hw_rc.o vendor/display/msm/sde/sde_color_proc_property_helper.o vendor/display/msm/sde/sde_color_processing_aiqe.o vendor/display/msm/sde/sde_hw_color_proc_aiqe_v1.o vendor/display/msm/sde/sde_aiqe_common.o vendor/display/msm/sde/sde_loopback.o vendor/display/msm/sde/sde_color_proc_feature_state_helper.o vendor/display/msm/sde/sde_wb.o vendor/display/msm/sde/sde_encoder_phys_wb.o vendor/display/msm/sde_rsc.o vendor/display/msm/sde_rsc_hw.o vendor/display/msm/sde_rsc_hw_v3.o vendor/display/msm/dsi/dsi_phy.o vendor/display/msm/dsi/dsi_pwr.o vendor/display/msm/dsi/dsi_phy_hw_v2_0.o vendor/display/msm/dsi/dsi_phy_hw_v3_0.o vendor/display/msm/dsi/dsi_phy_hw_v4_0.o vendor/display/msm/dsi/dsi_phy_hw_v5_0.o vendor/display/msm/dsi/dsi_phy_hw_v7_2.o vendor/display/msm/dsi/dsi_phy_timing_calc.o vendor/display/msm/dsi/dsi_phy_timing_v2_0.o vendor/display/msm/dsi/dsi_phy_timing_v3_0.o vendor/display/msm/dsi/dsi_phy_timing_v4_0.o vendor/display/msm/dsi/dsi_pll.o vendor/display/msm/dsi/dsi_pll_5nm.o vendor/display/msm/dsi/dsi_pll_4nm.o vendor/display/msm/dsi/dsi_pll_3nm.o vendor/display/msm/dsi/dsi_pll_14nm.o vendor/display/msm/dsi/dsi_ctrl_hw_cmn.o vendor/display/msm/dsi/dsi_ctrl_hw_2_2.o vendor/display/msm/dsi/dsi_ctrl.o vendor/display/msm/dsi/dsi_catalog.o vendor/display/msm/dsi/dsi_drm.o vendor/display/msm/dsi/dsi_display.o vendor/display/msm/dsi/dsi_display_manager.o vendor/display/msm/dsi/dsi_panel.o vendor/display/msm/dsi/dsi_clk_manager.o vendor/display/msm/dsi/dsi_display_test.o vendor/display/msm/dsi/dsi_parser.o vendor/display/msm/msm_cooling_device.o vendor/display/msm/msm_atomic.o vendor/display/msm/msm_fb.o vendor/display/msm/msm_drv.o vendor/display/msm/msm_gem.o vendor/display/msm/msm_gem_prime.o vendor/display/msm/msm_gem_vma.o vendor/display/msm/msm_smmu.o vendor/display/msm/msm_prop.o
+-CFLAGS_vendor/display/msm/sde/sde_crtc.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde/sde_encoder.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde/sde_encoder_dce.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde/sde_encoder_phys_vid.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde/sde_encoder_phys_cmd.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde/sde_irq.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde/sde_core_irq.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde/sde_core_perf.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde/sde_rm.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde/sde_kms_utils.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde/sde_kms.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde/sde_plane.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde/sde_connector.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde/sde_color_processing.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde/sde_vbif.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde_dbg.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde_dbg_evtlog.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde_io_util.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde_vm_event.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde/sde_hw_reg_dma_v1_color_proc.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde/sde_hw_color_proc_v4.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde/sde_hw_ad4.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde/sde_hw_uidle.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde_edid_parser.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde/sde_hw_catalog.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde/sde_hw_cdm.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde/sde_hw_dspp.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde/sde_hw_intf.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde/sde_hw_lm.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde/sde_hw_ctl.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde/sde_hw_util.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde/sde_hw_sspp_v1.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde/sde_hw_sspp.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde/sde_hw_wb.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde/sde_hw_pingpong.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde/sde_hw_top.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde/sde_hw_interrupts.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde/sde_hw_vbif.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde/sde_formats.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde_power_handle.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde/sde_hw_color_processing_v1_7.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde/sde_reg_dma.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde/sde_hw_reg_dma_v1.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde/sde_hw_dsc.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde/sde_hw_dsc_1_2.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde/sde_hw_vdc.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde/sde_hw_ds.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde/sde_fence.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde/sde_hw_qdss.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde_dsc_helper.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde_vdc_helper.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde/sde_hw_dnsc_blur.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde/sde_hw_rc.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde/sde_color_proc_property_helper.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde/sde_color_processing_aiqe.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde/sde_hw_color_proc_aiqe_v1.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde/sde_aiqe_common.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde/sde_loopback.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde/sde_color_proc_feature_state_helper.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde/sde_wb.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde/sde_encoder_phys_wb.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde_rsc.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde_rsc_hw.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/sde_rsc_hw_v3.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/dsi/dsi_phy.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/dsi/dsi_pwr.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/dsi/dsi_phy_hw_v2_0.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/dsi/dsi_phy_hw_v3_0.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/dsi/dsi_phy_hw_v4_0.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/dsi/dsi_phy_hw_v5_0.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/dsi/dsi_phy_hw_v7_2.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/dsi/dsi_phy_timing_calc.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/dsi/dsi_phy_timing_v2_0.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/dsi/dsi_phy_timing_v3_0.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/dsi/dsi_phy_timing_v4_0.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/dsi/dsi_pll.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/dsi/dsi_pll_5nm.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/dsi/dsi_pll_4nm.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/dsi/dsi_pll_3nm.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/dsi/dsi_pll_14nm.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/dsi/dsi_ctrl_hw_cmn.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/dsi/dsi_ctrl_hw_2_2.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/dsi/dsi_ctrl.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/dsi/dsi_catalog.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/dsi/dsi_drm.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/dsi/dsi_display.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/dsi/dsi_display_manager.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/dsi/dsi_panel.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/dsi/dsi_clk_manager.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/dsi/dsi_display_test.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/dsi/dsi_parser.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/msm_cooling_device.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/msm_atomic.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/msm_fb.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/msm_drv.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/msm_gem.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/msm_gem_prime.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/msm_gem_vma.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/msm_smmu.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+-CFLAGS_vendor/display/msm/msm_prop.o += -I$(src)/vendor/display -I$(src)/vendor/display/include -I$(src)/vendor/display/include/linux -I$(src)/vendor/display/include/uapi/display -I$(src)/vendor/display/rotator -I$(src)/vendor/display/msm -I$(src)/vendor/display/msm/dp -I$(src)/vendor/display/msm/hdmi -I$(src)/vendor/display/msm/dsi -I$(src)/vendor/display/msm/hfi -I$(src)/vendor/display/msm/sde/hfi -I$(src)/vendor/display/msm/dsi/hfi -I$(src)/vendor/display/msm/sde -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/display/config/gki_pineappledispconf.h
+ obj-m += vendor/touch/xiaomi_touch.o
+ vendor/touch/xiaomi_touch-y := vendor/touch/xiaomi/xiaomi_touch.o
+ CFLAGS_vendor/touch/xiaomi/xiaomi_touch.o += -I$(src)/vendor/touch/xiaomi
+@@ -1197,3 +1094,206 @@ CFLAGS_drivers/thermal/qcom/tsens-v2.o += -I$(src)/drivers/thermal/qcom
+ CFLAGS_drivers/thermal/qcom/tsens.o += -I$(src)/drivers/thermal/qcom
+ obj-m += drivers/i3c/master/i3c-master-msm-geni.o
+ CFLAGS_drivers/i3c/master/i3c-master-msm-geni.o += -I$(src)/drivers/i3c/master
++
++# Kryha Cliffs supplementary modules
++override modname = $(subst $(space),:,$(notdir $(__modname)))
++obj-m += kernel/sched/walt/
++obj-m += drivers/irqchip/msm_show_resume_irq.o
++CFLAGS_drivers/irqchip/msm_show_resume_irq.o += -I$(src)/drivers/irqchip
++obj-m += drivers/soc/qcom/qcom_cpuss_sleep_stats.o
++CFLAGS_drivers/soc/qcom/qcom_cpuss_sleep_stats.o += -I$(src)/drivers/soc/qcom
++obj-m += drivers/soc/qcom/qcom_cpu_vendor_hooks.o
++CFLAGS_drivers/soc/qcom/qcom_cpu_vendor_hooks.o += -I$(src)/drivers/soc/qcom
++obj-m += drivers/soc/qcom/gic_intr_routing.o
++CFLAGS_drivers/soc/qcom/gic_intr_routing.o += -I$(src)/drivers/soc/qcom
++obj-m += drivers/soc/qcom/qcom_tlmm_vm_irqchip.o
++CFLAGS_drivers/soc/qcom/qcom_tlmm_vm_irqchip.o += -I$(src)/drivers/soc/qcom
++obj-m += drivers/soc/qcom/gh_tlmm_vm_mem_access.o
++CFLAGS_drivers/soc/qcom/gh_tlmm_vm_mem_access.o += -I$(src)/drivers/soc/qcom
++obj-m += drivers/soc/qcom/glink_probe.o
++CFLAGS_drivers/soc/qcom/glink_probe.o += -I$(src)/drivers/soc/qcom
++obj-m += drivers/soc/qcom/pcie-pdc.o
++CFLAGS_drivers/soc/qcom/pcie-pdc.o += -I$(src)/drivers/soc/qcom
++obj-m += drivers/mfd/qcom-i2c-pmic.o
++CFLAGS_drivers/mfd/qcom-i2c-pmic.o += -I$(src)/drivers/mfd
++obj-m += drivers/regulator/qti-ocp-notifier.o
++CFLAGS_drivers/regulator/qti-ocp-notifier.o += -I$(src)/drivers/regulator
++obj-m += drivers/thermal/qcom/cpu_hotplug.o
++CFLAGS_drivers/thermal/qcom/cpu_hotplug.o += -I$(src)/drivers/thermal/qcom
++obj-m += drivers/usb/gadget/function/usb_f_ccid.o
++drivers/usb/gadget/function/usb_f_ccid-y := drivers/usb/gadget/function/f_ccid.o
++CFLAGS_drivers/usb/gadget/function/f_ccid.o += -I$(src)/drivers/usb/gadget/function
++obj-m += drivers/usb/gadget/function/usb_f_cdev.o
++drivers/usb/gadget/function/usb_f_cdev-y := drivers/usb/gadget/function/f_cdev.o
++CFLAGS_drivers/usb/gadget/function/f_cdev.o += -I$(src)/drivers/usb/gadget/function
++obj-m += drivers/virt/gunyah/gh_panic_notifier.o
++CFLAGS_drivers/virt/gunyah/gh_panic_notifier.o += -I$(src)/drivers/virt/gunyah
++obj-m += drivers/char/rdbg.o
++CFLAGS_drivers/char/rdbg.o += -I$(src)/drivers/char
++# SPDX-License-Identifier: GPL-2.0-only
++# Same platform services which bind on the F6 running 6.1.196. No test modules.
++obj-m += drivers/soc/qcom/tmecom/tmecom-intf.o
++drivers/soc/qcom/tmecom/tmecom-intf-y := drivers/soc/qcom/tmecom/tmecom.o
++CFLAGS_drivers/soc/qcom/tmecom/tmecom.o += -DCONFIG_QCOM_TMECOM_MODULE=1 -I$(src)/drivers/soc/qcom/tmecom
++obj-m += drivers/soc/qcom/mpam.o
++drivers/soc/qcom/mpam-y := drivers/soc/qcom/mpam/mpam.o drivers/soc/qcom/mpam/mpam_rpmsg.o
++CFLAGS_drivers/soc/qcom/mpam/mpam.o += -DCONFIG_QTI_MPAM_MODULE=1 -I$(src)/drivers/soc/qcom/mpam
++CFLAGS_drivers/soc/qcom/mpam/mpam_rpmsg.o += -DCONFIG_QTI_MPAM_MODULE=1 -I$(src)/drivers/soc/qcom/mpam
++qti_compat_inc = -I$(src)/vendor/qti-compat/include/uapi -I$(src)/vendor/qti-compat/include/uapi/linux -I$(src)/vendor/qti-compat/crypto-qti -I$(src)/vendor/securemsm -I$(src)/vendor/securemsm/linux -I$(src)/vendor/securemsm/include -include $(src)/vendor/qti-compat/config/sec-kernel_defconfig.h
++obj-m += vendor/qti-compat/qce50_dlkm.o
++vendor/qti-compat/qce50_dlkm-y := vendor/qti-compat/crypto-qti/qce50.o
++CFLAGS_vendor/qti-compat/crypto-qti/qce50.o += $(qti_compat_inc)
++obj-m += vendor/qti-compat/qcedev-mod_dlkm.o
++vendor/qti-compat/qcedev-mod_dlkm-y := vendor/qti-compat/crypto-qti/qcedev.o vendor/qti-compat/crypto-qti/qcedev_smmu.o
++vendor/qti-compat/qcedev-mod_dlkm-$(CONFIG_COMPAT) += vendor/qti-compat/crypto-qti/compat_qcedev.o
++CFLAGS_vendor/qti-compat/crypto-qti/qcedev.o += $(qti_compat_inc)
++CFLAGS_vendor/qti-compat/crypto-qti/qcedev_smmu.o += $(qti_compat_inc)
++CFLAGS_vendor/qti-compat/crypto-qti/compat_qcedev.o += $(qti_compat_inc)
++obj-m += vendor/qti-compat/qrng_dlkm.o
++vendor/qti-compat/qrng_dlkm-y := vendor/qti-compat/qrng/msm_rng.o
++CFLAGS_vendor/qti-compat/qrng/msm_rng.o += $(qti_compat_inc)
++obj-m += vendor/qti-compat/tz_log_dlkm.o
++vendor/qti-compat/tz_log_dlkm-y := vendor/qti-compat/tz_log/tz_log.o
++CFLAGS_vendor/qti-compat/tz_log/tz_log.o += $(qti_compat_inc)
++
++obj-m += vendor/f6display/msm_drm.o
++vendor/f6display/msm_drm-y := vendor/f6display/hdcp/msm_hdcp.o vendor/f6display/msm/dp/dp_hdcp2p2.o vendor/f6display/msm/sde_hdcp_1x.o vendor/f6display/msm/sde_hdcp_2x.o vendor/f6display/msm/sde/sde_vm_common.o vendor/f6display/msm/sde/sde_vm_primary.o vendor/f6display/msm/sde/sde_vm_trusted.o vendor/f6display/msm/sde/sde_vm_msgq.o vendor/f6display/msm/dp/dp_altmode.o vendor/f6display/msm/dp/dp_parser.o vendor/f6display/msm/dp/dp_power.o vendor/f6display/msm/dp/dp_catalog.o vendor/f6display/msm/dp/dp_catalog_v420.o vendor/f6display/msm/dp/dp_catalog_v200.o vendor/f6display/msm/dp/dp_aux.o vendor/f6display/msm/dp/dp_panel.o vendor/f6display/msm/dp/dp_link.o vendor/f6display/msm/dp/dp_ctrl.o vendor/f6display/msm/dp/dp_audio.o vendor/f6display/msm/dp/dp_debug.o vendor/f6display/msm/dp/dp_hpd.o vendor/f6display/msm/dp/dp_aux_bridge.o vendor/f6display/msm/dp/dp_bridge_hpd.o vendor/f6display/msm/dp/dp_mst_sim.o vendor/f6display/msm/dp/dp_mst_sim_helper.o vendor/f6display/msm/dp/dp_gpio_hpd.o vendor/f6display/msm/dp/dp_lphw_hpd.o vendor/f6display/msm/dp/dp_display.o vendor/f6display/msm/dp/dp_drm.o vendor/f6display/msm/dp/dp_pll.o vendor/f6display/msm/dp/dp_pll_5nm.o vendor/f6display/msm/dp/dp_pll_4nm.o vendor/f6display/msm/dp/dp_mst_drm.o vendor/f6display/msm/sde/sde_crtc.o vendor/f6display/msm/sde/sde_encoder.o vendor/f6display/msm/sde/sde_encoder_dce.o vendor/f6display/msm/sde/sde_encoder_phys_vid.o vendor/f6display/msm/sde/sde_encoder_phys_cmd.o vendor/f6display/msm/sde/sde_irq.o vendor/f6display/msm/sde/sde_core_irq.o vendor/f6display/msm/sde/sde_core_perf.o vendor/f6display/msm/sde/sde_rm.o vendor/f6display/msm/sde/sde_kms_utils.o vendor/f6display/msm/sde/sde_kms.o vendor/f6display/msm/sde/sde_plane.o vendor/f6display/msm/sde/sde_connector.o vendor/f6display/msm/sde/sde_color_processing.o vendor/f6display/msm/sde/sde_vbif.o vendor/f6display/msm/sde_dbg.o vendor/f6display/msm/sde_dbg_evtlog.o vendor/f6display/msm/sde_io_util.o vendor/f6display/msm/sde_vm_event.o vendor/f6display/msm/sde/sde_hw_reg_dma_v1_color_proc.o vendor/f6display/msm/sde/sde_hw_color_proc_v4.o vendor/f6display/msm/sde/sde_hw_ad4.o vendor/f6display/msm/sde/sde_hw_uidle.o vendor/f6display/msm/sde_edid_parser.o vendor/f6display/msm/sde/sde_hw_catalog.o vendor/f6display/msm/sde/sde_hw_cdm.o vendor/f6display/msm/sde/sde_hw_dspp.o vendor/f6display/msm/sde/sde_hw_intf.o vendor/f6display/msm/sde/sde_hw_lm.o vendor/f6display/msm/sde/sde_hw_ctl.o vendor/f6display/msm/sde/sde_hw_util.o vendor/f6display/msm/sde/sde_hw_sspp.o vendor/f6display/msm/sde/sde_hw_wb.o vendor/f6display/msm/sde/sde_hw_pingpong.o vendor/f6display/msm/sde/sde_hw_top.o vendor/f6display/msm/sde/sde_hw_interrupts.o vendor/f6display/msm/sde/sde_hw_vbif.o vendor/f6display/msm/sde/sde_formats.o vendor/f6display/msm/sde_power_handle.o vendor/f6display/msm/sde/sde_hw_color_processing_v1_7.o vendor/f6display/msm/sde/sde_reg_dma.o vendor/f6display/msm/sde/sde_hw_reg_dma_v1.o vendor/f6display/msm/sde/sde_hw_dsc.o vendor/f6display/msm/sde/sde_hw_dsc_1_2.o vendor/f6display/msm/sde/sde_hw_vdc.o vendor/f6display/msm/sde/sde_hw_ds.o vendor/f6display/msm/sde/sde_fence.o vendor/f6display/msm/sde/sde_hw_qdss.o vendor/f6display/msm/sde_dsc_helper.o vendor/f6display/msm/sde_vdc_helper.o vendor/f6display/msm/sde/sde_hw_dnsc_blur.o vendor/f6display/msm/sde/sde_hw_rc.o vendor/f6display/msm/sde/sde_wb.o vendor/f6display/msm/sde/sde_encoder_phys_wb.o vendor/f6display/msm/sde_rsc.o vendor/f6display/msm/sde_rsc_hw.o vendor/f6display/msm/sde_rsc_hw_v3.o vendor/f6display/msm/dsi/dsi_phy.o vendor/f6display/msm/dsi/dsi_pwr.o vendor/f6display/msm/dsi/dsi_phy_hw_v3_0.o vendor/f6display/msm/dsi/dsi_phy_hw_v4_0.o vendor/f6display/msm/dsi/dsi_phy_hw_v5_0.o vendor/f6display/msm/dsi/dsi_phy_timing_calc.o vendor/f6display/msm/dsi/dsi_phy_timing_v3_0.o vendor/f6display/msm/dsi/dsi_phy_timing_v4_0.o vendor/f6display/msm/dsi/dsi_pll.o vendor/f6display/msm/dsi/dsi_pll_5nm.o vendor/f6display/msm/dsi/dsi_pll_4nm.o vendor/f6display/msm/dsi/dsi_ctrl_hw_cmn.o vendor/f6display/msm/dsi/dsi_ctrl_hw_2_2.o vendor/f6display/msm/dsi/dsi_ctrl.o vendor/f6display/msm/dsi/dsi_catalog.o vendor/f6display/msm/dsi/dsi_drm.o vendor/f6display/msm/dsi/dsi_display.o vendor/f6display/msm/dsi/dsi_panel.o vendor/f6display/msm/dsi/dsi_clk_manager.o vendor/f6display/msm/dsi/dsi_display_test.o vendor/f6display/msm/dsi/dsi_parser.o vendor/f6display/msm/msm_cooling_device.o vendor/f6display/msm/msm_atomic.o vendor/f6display/msm/msm_fb.o vendor/f6display/msm/msm_drv.o vendor/f6display/msm/msm_gem.o vendor/f6display/msm/msm_gem_prime.o vendor/f6display/msm/msm_gem_vma.o vendor/f6display/msm/msm_smmu.o vendor/f6display/msm/msm_prop.o vendor/f6display/msm/mi_disp/mi_disp_core.o vendor/f6display/msm/mi_disp/mi_disp_feature.o vendor/f6display/msm/mi_disp/mi_disp_sysfs.o vendor/f6display/msm/mi_disp/mi_disp_file.o vendor/f6display/msm/mi_disp/mi_disp_print.o vendor/f6display/msm/mi_disp/mi_disp_procfs.o vendor/f6display/msm/mi_disp/mi_disp_debugfs.o vendor/f6display/msm/mi_disp/mi_disp_log.o vendor/f6display/msm/mi_disp/mi_disp_flatmode.o vendor/f6display/msm/mi_disp/mi_disp_lhbm.o vendor/f6display/msm/mi_disp/mi_disp_parser.o vendor/f6display/msm/mi_disp/mi_dsi_display.o vendor/f6display/msm/mi_disp/mi_dsi_panel.o vendor/f6display/msm/mi_disp/mi_sde_crtc.o vendor/f6display/msm/mi_disp/mi_sde_encoder.o vendor/f6display/msm/mi_disp/mi_sde_connector.o
++cliffs_disp_flags := -DMI_DISPLAY_MODIFY -DANI_LITTLE_BYTE_ENDIAN -DANI_LITTLE_BIT_ENDIAN -DDOT11F_LITTLE_ENDIAN_HOST -DANI_COMPILER_TYPE_GCC -DANI_OS_TYPE_ANDROID=6 -DPTT_SOCK_SVC_ENABLE -D__linux__ -I$(srctree)/drivers/clk/qcom -I$(srctree)/kernel/irq -I$(src)/drivers/clk/qcom -I$(src)/vendor/f6display/ -I$(src)/vendor/f6display/include -I$(src)/vendor/f6display/include/linux -I$(src)/vendor/f6display/include/uapi/display -I$(src)/vendor/f6display/msm -I$(src)/vendor/f6display/msm/dp -I$(src)/vendor/f6display/msm/dsi -I$(src)/vendor/f6display/msm/sde -I$(src)/vendor/f6display/msm/mi_disp -I$(src)/vendor/mm/hw_fence/include -I$(src)/vendor/mm/msm_ext_display/include -I$(src)/vendor/mm/sync_fence/include -include $(src)/vendor/f6display/config/gki_pineappledispconf.h
++CFLAGS_vendor/f6display/hdcp/msm_hdcp.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/dp/dp_hdcp2p2.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde_hdcp_1x.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde_hdcp_2x.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde/sde_vm_common.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde/sde_vm_primary.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde/sde_vm_trusted.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde/sde_vm_msgq.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/dp/dp_altmode.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/dp/dp_parser.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/dp/dp_power.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/dp/dp_catalog.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/dp/dp_catalog_v420.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/dp/dp_catalog_v200.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/dp/dp_aux.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/dp/dp_panel.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/dp/dp_link.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/dp/dp_ctrl.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/dp/dp_audio.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/dp/dp_debug.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/dp/dp_hpd.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/dp/dp_aux_bridge.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/dp/dp_bridge_hpd.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/dp/dp_mst_sim.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/dp/dp_mst_sim_helper.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/dp/dp_gpio_hpd.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/dp/dp_lphw_hpd.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/dp/dp_display.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/dp/dp_drm.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/dp/dp_pll.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/dp/dp_pll_5nm.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/dp/dp_pll_4nm.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/dp/dp_mst_drm.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde/sde_crtc.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde/sde_encoder.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde/sde_encoder_dce.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde/sde_encoder_phys_vid.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde/sde_encoder_phys_cmd.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde/sde_irq.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde/sde_core_irq.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde/sde_core_perf.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde/sde_rm.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde/sde_kms_utils.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde/sde_kms.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde/sde_plane.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde/sde_connector.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde/sde_color_processing.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde/sde_vbif.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde_dbg.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde_dbg_evtlog.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde_io_util.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde_vm_event.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde/sde_hw_reg_dma_v1_color_proc.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde/sde_hw_color_proc_v4.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde/sde_hw_ad4.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde/sde_hw_uidle.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde_edid_parser.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde/sde_hw_catalog.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde/sde_hw_cdm.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde/sde_hw_dspp.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde/sde_hw_intf.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde/sde_hw_lm.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde/sde_hw_ctl.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde/sde_hw_util.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde/sde_hw_sspp.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde/sde_hw_wb.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde/sde_hw_pingpong.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde/sde_hw_top.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde/sde_hw_interrupts.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde/sde_hw_vbif.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde/sde_formats.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde_power_handle.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde/sde_hw_color_processing_v1_7.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde/sde_reg_dma.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde/sde_hw_reg_dma_v1.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde/sde_hw_dsc.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde/sde_hw_dsc_1_2.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde/sde_hw_vdc.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde/sde_hw_ds.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde/sde_fence.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde/sde_hw_qdss.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde_dsc_helper.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde_vdc_helper.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde/sde_hw_dnsc_blur.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde/sde_hw_rc.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde/sde_wb.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde/sde_encoder_phys_wb.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde_rsc.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde_rsc_hw.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/sde_rsc_hw_v3.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/dsi/dsi_phy.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/dsi/dsi_pwr.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/dsi/dsi_phy_hw_v3_0.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/dsi/dsi_phy_hw_v4_0.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/dsi/dsi_phy_hw_v5_0.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/dsi/dsi_phy_timing_calc.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/dsi/dsi_phy_timing_v3_0.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/dsi/dsi_phy_timing_v4_0.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/dsi/dsi_pll.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/dsi/dsi_pll_5nm.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/dsi/dsi_pll_4nm.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/dsi/dsi_ctrl_hw_cmn.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/dsi/dsi_ctrl_hw_2_2.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/dsi/dsi_ctrl.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/dsi/dsi_catalog.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/dsi/dsi_drm.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/dsi/dsi_display.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/dsi/dsi_panel.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/dsi/dsi_clk_manager.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/dsi/dsi_display_test.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/dsi/dsi_parser.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/msm_cooling_device.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/msm_atomic.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/msm_fb.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/msm_drv.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/msm_gem.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/msm_gem_prime.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/msm_gem_vma.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/msm_smmu.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/msm_prop.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/mi_disp/mi_disp_core.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/mi_disp/mi_disp_feature.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/mi_disp/mi_disp_sysfs.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/mi_disp/mi_disp_file.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/mi_disp/mi_disp_print.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/mi_disp/mi_disp_procfs.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/mi_disp/mi_disp_debugfs.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/mi_disp/mi_disp_log.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/mi_disp/mi_disp_flatmode.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/mi_disp/mi_disp_lhbm.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/mi_disp/mi_disp_parser.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/mi_disp/mi_dsi_display.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/mi_disp/mi_dsi_panel.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/mi_disp/mi_sde_crtc.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/mi_disp/mi_sde_encoder.o += $(cliffs_disp_flags)
++CFLAGS_vendor/f6display/msm/mi_disp/mi_sde_connector.o += $(cliffs_disp_flags)
++
++CFLAGS_vendor/thermal/drivers/thermal/xiaomi/mi_thermal_interface.o += -DCONFIG_MI_THERMAL_MULTI_CHARGE=1
+diff --git a/soc-repo/peridot-config.h b/soc-repo/peridot-config.h
+index 8f61c46..0f58380 100644
+--- a/soc-repo/peridot-config.h
++++ b/soc-repo/peridot-config.h
+@@ -16,7 +16,7 @@
+ #define CONFIG_ARM_SMMU_QCOM_MODULE 1
+ #undef CONFIG_ASHMEM
+ #undef CONFIG_ASHMEM_MODULE
+-#define CONFIG_ASHMEM_MODULE 1
++#define CONFIG_ASHMEM 1
+ #undef CONFIG_AUDIO_PKT
+ #undef CONFIG_AUDIO_PKT_MODULE
+ #define CONFIG_AUDIO_PKT_MODULE 1
+@@ -901,3 +901,75 @@
+ #undef CONFIG_WCNSS_MEM_PRE_ALLOC
+ #undef CONFIG_WCNSS_MEM_PRE_ALLOC_MODULE
+ #define CONFIG_WCNSS_MEM_PRE_ALLOC_MODULE 1
++
++#undef CONFIG_SCHED_WALT
++#undef CONFIG_SCHED_WALT_MODULE
++#define CONFIG_SCHED_WALT_MODULE 1
++
++#undef CONFIG_SCHED_WALT_NR_CPUS
++#undef CONFIG_SCHED_WALT_NR_CPUS_MODULE
++#define CONFIG_SCHED_WALT_NR_CPUS 8
++
++#undef CONFIG_BACKLIGHT_QCOM_SPMI_WLED
++#undef CONFIG_BACKLIGHT_QCOM_SPMI_WLED_MODULE
++#define CONFIG_BACKLIGHT_QCOM_SPMI_WLED_MODULE 1
++
++#undef CONFIG_QCOM_SHOW_RESUME_IRQ
++#undef CONFIG_QCOM_SHOW_RESUME_IRQ_MODULE
++#define CONFIG_QCOM_SHOW_RESUME_IRQ_MODULE 1
++
++#undef CONFIG_QCOM_CPUSS_SLEEP_STATS
++#undef CONFIG_QCOM_CPUSS_SLEEP_STATS_MODULE
++#define CONFIG_QCOM_CPUSS_SLEEP_STATS_MODULE 1
++
++#undef CONFIG_QCOM_CPU_VENDOR_HOOKS
++#undef CONFIG_QCOM_CPU_VENDOR_HOOKS_MODULE
++#define CONFIG_QCOM_CPU_VENDOR_HOOKS_MODULE 1
++
++#undef CONFIG_GIC_INTERRUPT_ROUTING
++#undef CONFIG_GIC_INTERRUPT_ROUTING_MODULE
++#define CONFIG_GIC_INTERRUPT_ROUTING_MODULE 1
++
++#undef CONFIG_QCOM_TLMM_VM_IRQCHIP
++#undef CONFIG_QCOM_TLMM_VM_IRQCHIP_MODULE
++#define CONFIG_QCOM_TLMM_VM_IRQCHIP_MODULE 1
++
++#undef CONFIG_GH_TLMM_VM_MEM_ACCESS
++#undef CONFIG_GH_TLMM_VM_MEM_ACCESS_MODULE
++#define CONFIG_GH_TLMM_VM_MEM_ACCESS_MODULE 1
++
++#undef CONFIG_QCOM_GLINK
++#undef CONFIG_QCOM_GLINK_MODULE
++#define CONFIG_QCOM_GLINK_MODULE 1
++
++#undef CONFIG_QCOM_PCIE_PDC
++#undef CONFIG_QCOM_PCIE_PDC_MODULE
++#define CONFIG_QCOM_PCIE_PDC_MODULE 1
++
++#undef CONFIG_MFD_I2C_PMIC
++#undef CONFIG_MFD_I2C_PMIC_MODULE
++#define CONFIG_MFD_I2C_PMIC_MODULE 1
++
++#undef CONFIG_REGULATOR_QTI_OCP_NOTIFIER
++#undef CONFIG_REGULATOR_QTI_OCP_NOTIFIER_MODULE
++#define CONFIG_REGULATOR_QTI_OCP_NOTIFIER_MODULE 1
++
++#undef CONFIG_QTI_CPU_HOTPLUG_COOLING_DEVICE
++#undef CONFIG_QTI_CPU_HOTPLUG_COOLING_DEVICE_MODULE
++#define CONFIG_QTI_CPU_HOTPLUG_COOLING_DEVICE_MODULE 1
++
++#undef CONFIG_USB_F_CCID
++#undef CONFIG_USB_F_CCID_MODULE
++#define CONFIG_USB_F_CCID_MODULE 1
++
++#undef CONFIG_USB_F_CDEV
++#undef CONFIG_USB_F_CDEV_MODULE
++#define CONFIG_USB_F_CDEV_MODULE 1
++
++#undef CONFIG_GH_PANIC_NOTIFIER
++#undef CONFIG_GH_PANIC_NOTIFIER_MODULE
++#define CONFIG_GH_PANIC_NOTIFIER_MODULE 1
++
++#undef CONFIG_QCOM_RDBG
++#undef CONFIG_QCOM_RDBG_MODULE
++#define CONFIG_QCOM_RDBG_MODULE 1
+diff --git a/soc-repo/vendor/audio/asoc/msm_common.c b/soc-repo/vendor/audio/asoc/msm_common.c
+index 06456e1..d9b2329 100644
+--- a/soc-repo/vendor/audio/asoc/msm_common.c
++++ b/soc-repo/vendor/audio/asoc/msm_common.c
+@@ -21,15 +21,8 @@
+ #include <sound/info.h>
+ #include <dsp/audio_prm.h>
+ #include <dsp/digital-cdc-rsc-mgr.h>
+-#ifdef CONFIG_SCHED_WALT
+-#include <linux/sched/walt.h>
+-#endif
+ #include "msm_common.h"
+ 
+-#ifndef topology_cluster_id
+-#define topology_cluster_id(cpu) topology_physical_package_id(cpu)
+-#endif
+-
+ struct snd_card_pdata {
+ 	struct kobject snd_card_kobj;
+ 	int card_status;
+@@ -93,18 +86,11 @@ static const struct snd_pcm_hardware dummy_dma_hardware = {
+ };
+ 
+ #define MAX_USR_INPUT 10
+-#define MAX_CPU_CLUSTER 4 /* Silver, Gold, T, Prime */
+ 
+-static int qos_vote_status;
+-static uint8_t cpu_vote_mask;
+ static bool lpi_pcm_logging_enable;
+ static bool vote_against_sleep_enable;
+ static unsigned int vote_against_sleep_cnt;
+ 
+-static struct dev_pm_qos_request latency_pm_qos_req; /* pm_qos request */
+-static unsigned int qos_client_active_cnt;
+-static int cluster_first_cpu[MAX_CPU_CLUSTER] = {-1, };
+-static struct dev_pm_qos_request *msm_audio_req = NULL;
+ static bool kregister_pm_qos_latency_controls = false;
+ #define MSM_LL_QOS_VALUE	300 /* time in us to ensure LPM doesn't go in C3/C4 */
+ 
+@@ -664,76 +650,7 @@ void msm_common_snd_shutdown(struct snd_pcm_substream *substream)
+ 	}
+ }
+ 
+-static void msm_audio_add_qos_request(void)
+-{
+-	int num_req = 0;
+-	int cpu = 0;
+-	int ret = 0;
+-	int cid, prev_cid = -1;
+-	int cluster_num = 0;
+-	cpumask_t *cluster_cpu_mask = NULL;
+-
+-	msm_audio_req = kcalloc(num_possible_cpus(),
+-			sizeof(struct dev_pm_qos_request), GFP_KERNEL);
+-	if (!msm_audio_req)
+-		return;
+-
+-	for_each_cpu(cpu, cpu_possible_mask) {
+-		cid = topology_cluster_id(cpu);
+-		if (cid != prev_cid) {
+-			cluster_first_cpu[cluster_num++] = cpu;
+-			prev_cid = cid;
+-		}
+-	}
+-
+-	/* Pick the first cluster as it represents the Silver cluster. */
+-	cluster_cpu_mask = topology_core_cpumask(cluster_first_cpu[0]);
+-
+-	for_each_cpu(cpu, cluster_cpu_mask) {
+-		ret = dev_pm_qos_add_request(get_cpu_device(cpu),
+-			    &msm_audio_req[cpu],
+-			    DEV_PM_QOS_RESUME_LATENCY,
+-			    PM_QOS_CPU_LATENCY_DEFAULT_VALUE);
+-		if (ret < 0) {
+-			pr_err("%s error (%d) adding resume latency to cpu %d.\n",
+-                                                __func__, ret, cpu);
+-		} else {
+-			cpu_vote_mask |= (1 << cpu);
+-			pr_debug("%s set cpu affinity to logical core %d.\n", __func__, cpu);
+-		}
+-		/* Limit the request to 2 silver cpu cores. */
+-		if (++num_req == 2)
+-			break;
+-	}
+-}
+-
+-static void msm_audio_remove_qos_request(void)
+-{
+-	int cpu = 0;
+-	int ret = 0;
+-	uint8_t cpu_bit = 0;
+-	cpumask_t *cluster_cpu_mask = NULL;
+-
+-	cluster_cpu_mask = topology_core_cpumask(cluster_first_cpu[0]);
+-
+-	if (msm_audio_req) {
+-		for_each_cpu(cpu, cluster_cpu_mask) {
+-			cpu_bit = 1 << cpu;
+-			if (cpu_bit & cpu_vote_mask) {
+-				ret = dev_pm_qos_remove_request(
+-					    &msm_audio_req[cpu]);
+-				cpu_vote_mask &= ~cpu_bit;
+-			} else
+-				pr_debug("%s: core %d not voted.\n",
+-								__func__, cpu);
+-			if (ret < 0)
+-				pr_err("%s error (%d) removing request from cpu %d.\n",
+-                                                __func__, ret, cpu);
+-			pr_debug("%s remove cpu affinity of core %d.\n", __func__, cpu);
+-		}
+-		kfree(msm_audio_req);
+-	}
+-}
++#include "peridot_audio_qos.h"
+ 
+ int msm_common_snd_init(struct platform_device *pdev, struct snd_soc_card *card)
+ {
+@@ -1048,132 +965,16 @@ void msm_common_get_backend_name(const char *stream_name, char **backend_name)
+ 	strscpy(*backend_name, arg, ARRAY_SZ);
+ }
+ 
+-static void msm_audio_update_qos_request(u32 latency)
+-{
+-	int cpu = 0;
+-	uint8_t cpu_bit = 0;
+-	int ret = -1;
+-	int num_req = 0;
+-	cpumask_t *cluster_cpu_mask = NULL;
+-
+-	cluster_cpu_mask = topology_core_cpumask(cluster_first_cpu[0]);
+-
+-	if (msm_audio_req) {
+-		for_each_cpu(cpu, cluster_cpu_mask) {
+-			cpu_bit = 1 << cpu;
+-			if (cpu_bit & cpu_vote_mask)
+-				ret = dev_pm_qos_update_request(
+-						&msm_audio_req[cpu], latency);
+-			else
+-				pr_debug("%s: core %d not voted.\n",
+-								__func__, cpu);
+-			if (1 == ret ) {
+-				pr_debug("%s: updated latency of core %d to %u.\n",
+-								__func__, cpu, latency);
+-			} else if (0 == ret) {
+-				pr_debug("%s: latency of core %d not changed. latency %u.\n",
+-								__func__, cpu, latency);
+-			} else {
+-				pr_err("%s: failed to update latency of core %d, error %d \n",
+-								__func__, cpu, ret);
+-			}
+-			/* Limit the request to 2 Silver CPU cores. */
+-			if (++num_req == 2)
+-				break;
+-		}
+-	}
+-}
+-
+-static int msm_get_and_print_cpu_map_taken(cpumask_t* expected_cpu_map) {
+-	int ret = 0;
+-	int cpu = 0;
+-
+-#ifdef CONFIG_SCHED_WALT
+-	cpumask_t current_cpu_map = walt_get_cpus_taken();
+-#else
+-	cpumask_t current_cpu_map = CPU_MASK_NONE;
+-#endif
+-
+-	if (memcmp(&current_cpu_map, &CPU_MASK_NONE, sizeof(cpumask_t)) == 0) {
+-		pr_debug("%s: current cpu map is none.\n", __func__);
+-	} else {
+-		for_each_cpu(cpu, &current_cpu_map) {
+-			pr_debug("%s: current cpu core taken %d.\n", __func__, cpu);
+-		}
+-	}
+-	if (memcmp(&current_cpu_map, expected_cpu_map, sizeof(cpumask_t)) == 0)
+-		ret = 1;
+-
+-	return ret;
+-}
+-
+ static int msm_qos_ctl_put(struct snd_kcontrol *kcontrol,
+ 		struct snd_ctl_elem_value *ucontrol)
+ {
+-	cpumask_t expected_cpu_map = CPU_MASK_NONE;
+-	cpumask_t *cluster_cpu_mask = NULL;
+-	qos_vote_status = ucontrol->value.enumerated.item[0];
+-
+-	cluster_cpu_mask = topology_core_cpumask(cluster_first_cpu[0]);
+-	pr_debug("%s: qos_vote_status = %d, qos_client_active_cnt = %d.\n",
+-				__func__, qos_vote_status, qos_client_active_cnt);
+-	if (qos_vote_status) {
+-		if (dev_pm_qos_request_active(&latency_pm_qos_req))
+-			dev_pm_qos_remove_request(&latency_pm_qos_req);
+-
+-		qos_client_active_cnt++;
+-		if (qos_client_active_cnt == 1) {
+-			msm_audio_update_qos_request(MSM_LL_QOS_VALUE);
+-
+-			expected_cpu_map = *cluster_cpu_mask;
+-			if (msm_get_and_print_cpu_map_taken(&expected_cpu_map)) {
+-				pr_debug("%s: already expected, don't need to set it.\n",
+-							__func__);
+-				return 0;
+-			}
+-
+-#ifdef CONFIG_SCHED_WALT
+-			walt_set_cpus_taken(cluster_cpu_mask);
+-#endif
+-			pr_debug("%s: set cpus taken to walt for audio RT tasks.\n",
+-						__func__);
+-
+-			if (msm_get_and_print_cpu_map_taken(&expected_cpu_map)) {
+-				pr_debug("%s: set cpus taken as expected successfully.\n",
+-					__func__);
+-			}
+-		}
+-	} else {
+-		if (qos_client_active_cnt > 0)
+-			qos_client_active_cnt--;
+-		if (qos_client_active_cnt == 0) {
+-			msm_audio_update_qos_request(PM_QOS_CPU_LATENCY_DEFAULT_VALUE);
+-
+-			if (msm_get_and_print_cpu_map_taken(&expected_cpu_map)) {
+-				pr_debug("%s: already expected, don't need to unset it.\n",
+-							__func__);
+-				return 0;
+-			}
+-
+-#ifdef CONFIG_SCHED_WALT
+-			walt_unset_cpus_taken(cluster_cpu_mask);
+-#endif
+-			pr_debug("%s: unset cpus taken to walt for audio RT tasks.\n",
+-						__func__);
+-
+-			if (msm_get_and_print_cpu_map_taken(&expected_cpu_map)) {
+-				pr_debug("%s: unset cpus taken as expected successfully.\n",
+-							__func__);
+-			}
+-		}
+-	}
+-	return 0;
++	return peridot_audio_vote(ucontrol->value.enumerated.item[0]);
+ }
+ 
+ static int msm_qos_ctl_get(struct snd_kcontrol *kcontrol,
+ 		struct snd_ctl_elem_value *ucontrol)
+ {
+-	ucontrol->value.enumerated.item[0] = qos_vote_status;
++	ucontrol->value.enumerated.item[0] = peridot_audio_active();
+ 	return 0;
+ }
+ 

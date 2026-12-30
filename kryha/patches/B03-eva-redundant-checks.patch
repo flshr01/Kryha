@@ -1,0 +1,24 @@
+diff --git a/soc-repo/vendor/eva/msm/eva/msm_cvp.c b/soc-repo/vendor/eva/msm/eva/msm_cvp.c
+--- a/soc-repo/vendor/eva/msm/eva/msm_cvp.c
++++ b/soc-repo/vendor/eva/msm/eva/msm_cvp.c
+@@ -754,9 +754,6 @@
+ 	int rc = 0, rc1 = 0;
+ 	struct cvp_session_queue *sq;
+ 
+-	if (!inst || !inst->core)
+-		return -EINVAL;
+-
+ 	if (inst->state >= MSM_CVP_CLOSE_DONE)
+ 		return -ECONNRESET;
+ 
+diff --git a/soc-repo/vendor/eva/msm/eva/cvp.c b/soc-repo/vendor/eva/msm/eva/cvp.c
+--- a/soc-repo/vendor/eva/msm/eva/cvp.c
++++ b/soc-repo/vendor/eva/msm/eva/cvp.c
+@@ -433,7 +433,6 @@
+ 	return 0;
+ 
+ err_attrs:
+-	cvp_remove_attrs(core);
+ 	device_destroy(core->class, core->dev_num);
+ err_device:
+ 	cdev_del(&core->cdev);

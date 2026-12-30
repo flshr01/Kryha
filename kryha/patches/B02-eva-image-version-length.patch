@@ -1,0 +1,71 @@
+diff --git a/soc-repo/vendor/eva/msm/eva/cvp_hfi.c b/soc-repo/vendor/eva/msm/eva/cvp_hfi.c
+--- a/soc-repo/vendor/eva/msm/eva/cvp_hfi.c
++++ b/soc-repo/vendor/eva/msm/eva/cvp_hfi.c
+@@ -628,8 +628,9 @@
+ 		return -ENODATA;
+ 	}
+ 
+-	packet_size_in_words = (*read_ptr) >> 2;
+-	packet_size_in_bytes = *read_ptr;
++	/* Use the same shared size for the copy and the restored header. */
++	packet_size_in_bytes = READ_ONCE(*read_ptr);
++	packet_size_in_words = packet_size_in_bytes >> 2;
+ 	if (!packet_size_in_words) {
+ 		spin_unlock(&qinfo->hfi_lock);
+ 		dprintk(CVP_ERR, "Zero packet size\n");
+diff --git a/soc-repo/vendor/eva/msm/eva/hfi_response_handler.c b/soc-repo/vendor/eva/msm/eva/hfi_response_handler.c
+--- a/soc-repo/vendor/eva/msm/eva/hfi_response_handler.c
++++ b/soc-repo/vendor/eva/msm/eva/hfi_response_handler.c
+@@ -622,18 +622,16 @@
+ }
+ 
+ static void hfi_process_sys_get_prop_image_version(
+-		struct cvp_hfi_msg_sys_property_info_packet *pkt)
++		struct cvp_hfi_msg_sys_property_info_packet *pkt, u32 req_bytes)
+ {
+ 	int i = 0;
+-	const u32 version_string_size = 128;
++	const u32 version_string_size = sizeof(cvp_driver->fw_version);
+ 	u8 *str_image_version;
+-	int req_bytes;
+-
+-	req_bytes = pkt->size - sizeof(*pkt);
+-	if (req_bytes < (signed int)version_string_size ||
++
++	if (req_bytes < version_string_size ||
+ 			!pkt->rg_property_data[1] ||
+ 			pkt->num_properties > 1) {
+-		dprintk(CVP_ERR, "%s: bad_pkt: %d\n", __func__, req_bytes);
++		dprintk(CVP_ERR, "%s: bad_pkt: %u\n", __func__, req_bytes);
+ 		return;
+ 	}
+ 	str_image_version = (u8 *)&pkt->rg_property_data[1];
+@@ -657,6 +655,10 @@
+ {
+ 	struct cvp_hfi_msg_sys_property_info_packet *pkt =
+ 			(struct cvp_hfi_msg_sys_property_info_packet *)hdr;
++	/* The first property word is the ID, followed by its value. */
++	const u32 data_offset = offsetof(struct cvp_hfi_msg_sys_property_info_packet,
++					 rg_property_data[1]);
++
+ 	if (!pkt) {
+ 		dprintk(CVP_ERR, "%s: invalid param\n", __func__);
+ 		return -EINVAL;
+@@ -664,6 +666,8 @@
+ 		dprintk(CVP_ERR,
+ 				"%s: bad_pkt_size %d\n", __func__, pkt->size);
+ 		return -E2BIG;
++	} else if (pkt->size < data_offset || !IS_ALIGNED(pkt->size, sizeof(u32))) {
++		return -EINVAL;
+ 	} else if (!pkt->num_properties) {
+ 		dprintk(CVP_WARN,
+ 				"%s: no_properties\n", __func__);
+@@ -672,7 +676,7 @@
+ 
+ 	switch (pkt->rg_property_data[0]) {
+ 	case HFI_PROPERTY_SYS_IMAGE_VERSION:
+-		hfi_process_sys_get_prop_image_version(pkt);
++		hfi_process_sys_get_prop_image_version(pkt, pkt->size - data_offset);
+ 
+ 		*info = (struct msm_cvp_cb_info) {
+ 			.response_type =  HAL_RESPONSE_UNUSED,

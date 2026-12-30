@@ -1,0 +1,18 @@
+diff --git a/soc-repo/vendor/touch/goodix_berlin_driver/goodix_brl_fwupdate.c b/soc-repo/vendor/touch/goodix_berlin_driver/goodix_brl_fwupdate.c
+--- a/soc-repo/vendor/touch/goodix_berlin_driver/goodix_brl_fwupdate.c
++++ b/soc-repo/vendor/touch/goodix_berlin_driver/goodix_brl_fwupdate.c
+@@ -974,6 +974,14 @@
+ 		ret = goodix_fw_version_compare(fwu_ctrl);
+ 		if (ret < 0)
+ 			return ret;
++		if (ret == COMPARE_EQUAL) {
++			ts_info("firmware and config equal, skip upgrade");
++			return 0;
++		}
++		if (ret == COMPARE_PIDMISMATCH) {
++			ts_err("firmware PID mismatch, refusing upgrade");
++			return -EINVAL;
++		}
+ 		ts_info("need to upgrade");
+ 	}
+ 

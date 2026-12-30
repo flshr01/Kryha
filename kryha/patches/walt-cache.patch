@@ -1,0 +1,16 @@
+diff --git a/soc-repo/kernel/sched/walt/cpufreq_walt.c b/soc-repo/kernel/sched/walt/cpufreq_walt.c
+--- a/soc-repo/kernel/sched/walt/cpufreq_walt.c
++++ b/soc-repo/kernel/sched/walt/cpufreq_walt.c
+@@ -74,8 +74,11 @@
+ 					unsigned int next_freq,
+ 					unsigned int raw_freq)
+ {
+-	if (wg_policy->next_freq == next_freq)
++	if (wg_policy->next_freq == next_freq) {
++		/* The old request can resolve to a different OPP after new limits. */
++		wg_policy->cached_raw_freq = raw_freq;
+ 		return false;
++	}
+ 
+ 	if (waltgov_up_down_rate_limit(wg_policy, time, next_freq)) {
+ 		wg_policy->cached_raw_freq = 0;

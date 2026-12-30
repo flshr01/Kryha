@@ -1,0 +1,21 @@
+diff --git a/soc-repo/vendor/datarmnet/core/rmnet_config.c b/soc-repo/vendor/datarmnet/core/rmnet_config.c
+--- a/soc-repo/vendor/datarmnet/core/rmnet_config.c
++++ b/soc-repo/vendor/datarmnet/core/rmnet_config.c
+@@ -919,7 +919,7 @@
+ 
+ 	rmnet_core_genl_init();
+ #endif
+-	qmi_reset_pm_notifier_state(1);
++	/* Peridot keeps DFC on its delayed worker across suspend. */
+ 
+ 	try_module_get(THIS_MODULE);
+ 	return rc;
+@@ -934,7 +934,7 @@
+ 	rmnet_core_genl_deinit();
+ 	ipa_unregister_notifier(&rmnet_ipa_notify_cb);
+ #endif
+-	qmi_reset_pm_notifier_state(0);
++
+ 
+ 	module_put(THIS_MODULE);
+ }

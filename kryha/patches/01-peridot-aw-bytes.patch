@@ -1,0 +1,84 @@
+diff --git a/src-dt/qcom/peridot-sm8635.dtsi b/src-dt/qcom/peridot-sm8635.dtsi
+--- a/src-dt/qcom/peridot-sm8635.dtsi
++++ b/src-dt/qcom/peridot-sm8635.dtsi
+@@ -417,70 +417,70 @@
+                 20000 20000 20000 20000 20000>;
+         wf_0 {
+             qcom,effect-id = <0>;
+-            qcom,wf-brake-pattern = <02 01 00 00>;
++            qcom,wf-brake-pattern = /bits/ 8 <02 01 00 00>;
+             qcom,wf-pattern = [3E 3E];
+             qcom,wf-play-rate-us = <20000>;
+             qcom,wf-vmax-mv = <3600>;
+         };
+         wf_1 {
+             qcom,effect-id = <1>;
+-            qcom,wf-brake-pattern = <03 01 00 00>;
++            qcom,wf-brake-pattern = /bits/ 8 <03 01 00 00>;
+             qcom,wf-pattern = [7E 3E];
+             qcom,wf-play-rate-us = <20000>;
+             qcom,wf-vmax-mv = <3600>;
+         };
+         wf_2 {
+             qcom,effect-id = <2>;
+-            qcom,wf-brake-pattern = <02 01 00 00>;
++            qcom,wf-brake-pattern = /bits/ 8 <02 01 00 00>;
+             qcom,wf-pattern = [7E 3E];
+             qcom,wf-play-rate-us = <20000>;
+             qcom,wf-vmax-mv = <3600>;
+         };
+         wf_3 {
+             qcom,effect-id = <3>;
+-            qcom,wf-brake-pattern = <02 01 00 00>;
++            qcom,wf-brake-pattern = /bits/ 8 <02 01 00 00>;
+             qcom,wf-pattern = [3E 3E];
+             qcom,wf-play-rate-us = <20000>;
+             qcom,wf-vmax-mv = <3600>;
+         };
+         wf_4 {
+             qcom,effect-id = <4>;
+-            qcom,wf-brake-pattern = <02 01 00 00>;
++            qcom,wf-brake-pattern = /bits/ 8 <02 01 00 00>;
+             qcom,wf-pattern = [3E 3E];
+             qcom,wf-play-rate-us = <28000>;
+             qcom,wf-vmax-mv = <3600>;
+         };
+         wf_5 {
+             qcom,effect-id = <5>;
+-            qcom,wf-brake-pattern = <03 03 01 00>;
++            qcom,wf-brake-pattern = /bits/ 8 <03 03 01 00>;
+             qcom,wf-pattern = [7E 7E 7E];
+             qcom,wf-play-rate-us = <20000>;
+             qcom,wf-vmax-mv = <3600>;
+         };
+         wf_6 {
+             qcom,effect-id = <6>;
+-            qcom,wf-brake-pattern = <02 01 00 00>;
++            qcom,wf-brake-pattern = /bits/ 8 <02 01 00 00>;
+             qcom,wf-pattern = [3E 3E];
+             qcom,wf-play-rate-us = <20000>;
+             qcom,wf-vmax-mv = <3600>;
+         };
+         wf_7 {
+             qcom,effect-id = <7>;
+-            qcom,wf-brake-pattern = <02 01 00 00>;
++            qcom,wf-brake-pattern = /bits/ 8 <02 01 00 00>;
+             qcom,wf-pattern = [3E 3E];
+             qcom,wf-play-rate-us = <20000>;
+             qcom,wf-vmax-mv = <3600>;
+         };
+         wf_8 {
+             qcom,effect-id = <8>;
+-            qcom,wf-brake-pattern = <02 01 00 00>;
++            qcom,wf-brake-pattern = /bits/ 8 <02 01 00 00>;
+             qcom,wf-pattern = [3E 3E];
+             qcom,wf-play-rate-us = <20000>;
+             qcom,wf-vmax-mv = <3600>;
+         };
+         wf_9 {
+             qcom,effect-id = <9>;
+-            qcom,wf-brake-pattern = <02 01 00 00>;
++            qcom,wf-brake-pattern = /bits/ 8 <02 01 00 00>;
+             qcom,wf-pattern = [3E 3E];
+             qcom,wf-play-rate-us = <20000>;
+             qcom,wf-vmax-mv = <3600>;

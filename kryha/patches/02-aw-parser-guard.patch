@@ -1,0 +1,38 @@
+diff --git a/soc-repo/vendor/haptics/drivers/input/misc/aw86927_haptic/aw86927.c b/soc-repo/vendor/haptics/drivers/input/misc/aw86927_haptic/aw86927.c
+--- a/soc-repo/vendor/haptics/drivers/input/misc/aw86927_haptic/aw86927.c
++++ b/soc-repo/vendor/haptics/drivers/input/misc/aw86927_haptic/aw86927.c
+@@ -3560,6 +3560,7 @@
+ 		if (tmp > HAP_BRAKE_PATTERN_MAX) {
+ 			aw_info("%s wf-brake-pattern shouldn't be more than %d bytes\n",
+ 				__func__, HAP_BRAKE_PATTERN_MAX);
++			continue;
+ 		}
+ 
+ 		rc = of_property_read_u8_array(child_node,
+@@ -3568,6 +3569,7 @@
+ 		if (rc < 0) {
+ 			aw_info("%s Failed to get wf-brake-pattern !\n",
+ 				__func__);
++			continue;
+ 		}
+ 
+ 		effect->brake_pattern_length = tmp;
+diff --git a/soc-repo/vendor/haptics/drivers/input/misc/aw86927_haptic/aw8697.c b/soc-repo/vendor/haptics/drivers/input/misc/aw86927_haptic/aw8697.c
+--- a/soc-repo/vendor/haptics/drivers/input/misc/aw86927_haptic/aw8697.c
++++ b/soc-repo/vendor/haptics/drivers/input/misc/aw86927_haptic/aw8697.c
+@@ -2800,6 +2800,7 @@
+ 		if (tmp > HAP_BRAKE_PATTERN_MAX) {
+ 			aw_info("%s wf-brake-pattern shouldn't be more than %d bytes\n",
+ 				__func__, HAP_BRAKE_PATTERN_MAX);
++			continue;
+ 		}
+ 
+ 		rc = of_property_read_u8_array(child_node,
+@@ -2808,6 +2809,7 @@
+ 		if (rc < 0) {
+ 			aw_info("%s Failed to get wf-brake-pattern !\n",
+ 				__func__);
++			continue;
+ 		}
+ 
+ 		effect->brake_pattern_length = tmp;

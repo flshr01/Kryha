@@ -1,0 +1,2409 @@
+--- a/soc-repo/vendor/f6display/hdcp/msm_hdcp.c
++++ b/soc-repo/vendor/f6display/hdcp/msm_hdcp.c
+@@ -1,3 +1,4 @@
++#include <linux/version.h>
+ // SPDX-License-Identifier: GPL-2.0-only
+ /*
+  * Copyright (c) 2022 Qualcomm Innovation Center, Inc. All rights reserved.
+@@ -265,7 +266,11 @@
+ 		return ret;
+ 	}
+ 
++#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 4, 0))
++	hdcp->class = class_create(CLASS_NAME);
++#else
+ 	hdcp->class = class_create(THIS_MODULE, CLASS_NAME);
++#endif
+ 	if (IS_ERR(hdcp->class)) {
+ 		ret = PTR_ERR(hdcp->class);
+ 		pr_err("couldn't create class rc = %d\n", ret);
+@@ -303,13 +308,13 @@
+ 	return ret;
+ }
+ 
+-static int msm_hdcp_remove(struct platform_device *pdev)
++static void msm_hdcp_remove(struct platform_device *pdev)
+ {
+ 	struct msm_hdcp *hdcp;
+ 
+ 	hdcp = platform_get_drvdata(pdev);
+ 	if (!hdcp)
+-		return -ENODEV;
++		return;
+ 
+ 	sysfs_remove_group(&hdcp->device->kobj,
+ 	&msm_hdcp_fs_attr_group);
+@@ -318,7 +323,7 @@
+ 	class_destroy(hdcp->class);
+ 	unregister_chrdev_region(hdcp->dev_num, 1);
+ 
+-	return 0;
++	return;
+ }
+ 
+ static struct platform_driver msm_hdcp_driver = {
+--- a/soc-repo/vendor/f6display/msm/dp/dp_altmode.c
++++ b/soc-repo/vendor/f6display/msm/dp/dp_altmode.c
+@@ -8,6 +8,7 @@
+ #include <linux/delay.h>
+ #include <linux/module.h>
+ #include <linux/kthread.h>
++#include <linux/of_platform.h>
+ #include <linux/soc/qcom/altmode-glink.h>
+ #include <linux/usb/dwc3-msm.h>
+ #include <linux/usb/pd_vdo.h>
+@@ -15,10 +16,6 @@
+ #include "dp_altmode.h"
+ #include "dp_debug.h"
+ #include "sde_dbg.h"
+-
+-#ifdef MI_DISPLAY_MODIFY
+-#include "mi_disp_print.h"
+-#endif
+ 
+ 
+ #define ALTMODE_CONFIGURE_MASK (0x3f)
+@@ -33,6 +30,9 @@
+ 	struct altmode_client *amclient;
+ 	bool connected;
+ 	u32 lanes;
++	u8 pin_assign;
++	u8 hpd_state;
++	u8 hpd_irq;
+ };
+ 
+ enum dp_altmode_pin_assignment {
+@@ -74,7 +74,9 @@
+ 	}
+ 
+ 	while (timeout) {
+-		rc = dwc3_msm_set_dp_mode(&usb_pdev->dev, altmode->connected, altmode->lanes);
++		rc = dwc3_msm_set_dp_mode(&usb_pdev->dev, altmode->connected, altmode->lanes,
++				altmode->dp_altmode.base.orientation, USB_SID_DISPLAYPORT,
++				altmode->pin_assign, altmode->hpd_state, altmode->hpd_irq);
+ 		if (rc != -EBUSY && rc != -EAGAIN)
+ 			break;
+ 
+@@ -132,6 +134,9 @@
+ 	pin = dp_data & ALTMODE_CONFIGURE_MASK;
+ 	hpd_state = (dp_data & ALTMODE_HPD_STATE_MASK) >> 6;
+ 	hpd_irq = (dp_data & ALTMODE_HPD_IRQ_MASK) >> 7;
++	altmode->pin_assign = pin;
++	altmode->hpd_state = hpd_state;
++	altmode->hpd_irq = hpd_irq;
+ 
+ 	altmode->dp_altmode.base.hpd_high = !!hpd_state;
+ 	altmode->dp_altmode.base.hpd_irq = !!hpd_irq;
+@@ -150,16 +155,6 @@
+ 			altmode->dp_altmode.base.multi_func,
+ 			altmode->dp_altmode.base.hpd_high,
+ 			altmode->dp_altmode.base.hpd_irq, altmode->connected);
+-#ifdef MI_DISPLAY_MODIFY
+-	DISP_UTC_INFO("payload=0x%x\n", dp_data);
+-	DISP_INFO("port_index=%d, orientation=%d, pin=%d, hpd_state=%d\n",
+-		port_index, orientation, pin, hpd_state);
+-	DISP_INFO("multi_func=%d, hpd_high=%d, hpd_irq=%d\n",
+-		altmode->dp_altmode.base.multi_func,
+-		altmode->dp_altmode.base.hpd_high,
+-		altmode->dp_altmode.base.hpd_irq);
+-	DISP_INFO("connected=%d\n", altmode->connected);
+-#endif
+ 
+ 	if (!pin) {
+ 		/* Cable detach */
+--- a/soc-repo/vendor/f6display/msm/dp/dp_audio.c
++++ b/soc-repo/vendor/f6display/msm/dp/dp_audio.c
+@@ -5,8 +5,12 @@
+  */
+ 
+ #include <linux/of_platform.h>
++#include <linux/version.h>
++#if (KERNEL_VERSION(6, 3, 0) <= LINUX_VERSION_CODE)
++#include <msm_ext_display.h>
++#else
+ #include <linux/soc/qcom/msm_ext_display.h>
+-#include <linux/version.h>
++#endif
+ 
+ #if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 19, 0))
+ #include <drm/display/drm_dp_helper.h>
+--- a/soc-repo/vendor/f6display/msm/dp/dp_catalog.c
++++ b/soc-repo/vendor/f6display/msm/dp/dp_catalog.c
+@@ -2926,7 +2926,7 @@
+ 	catalog = container_of(dp_catalog, struct dp_catalog_private,
+ 		dp_catalog);
+ 
+-	strlcpy(catalog->exe_mode, mode, sizeof(catalog->exe_mode));
++	strscpy(catalog->exe_mode, mode, sizeof(catalog->exe_mode));
+ 
+ 	if (!strcmp(catalog->exe_mode, "hw"))
+ 		catalog->parser->clear_io_buf(catalog->parser);
+@@ -3089,7 +3089,7 @@
+ 
+ 	dp_catalog_get_io(catalog);
+ 
+-	strlcpy(catalog->exe_mode, "hw", sizeof(catalog->exe_mode));
++	strscpy(catalog->exe_mode, "hw", sizeof(catalog->exe_mode));
+ 
+ 	if (parser->valid_lt_params) {
+ 		ctrl.swing_hbr2_3 = parser->swing_hbr2_3;
+--- a/soc-repo/vendor/f6display/msm/dp/dp_catalog_v420.c
++++ b/soc-repo/vendor/f6display/msm/dp/dp_catalog_v420.c
+@@ -178,7 +178,7 @@
+ 		nvid_off = DP1_SOFTWARE_NVID - DP_SOFTWARE_NVID;
+ 	}
+ 
+-	DP_DEBUG("pclk=%ld, lclk=%ld, mvid=0x%x, nvid=0x%x\n", stream_rate_khz, rate, mvid, nvid);
++	DP_DEBUG("pclk=%u, lclk=%u, mvid=0x%x, nvid=0x%x\n", stream_rate_khz, rate, mvid, nvid);
+ 	dp_write(DP_SOFTWARE_MVID + mvid_off, mvid);
+ 	dp_write(DP_SOFTWARE_NVID + nvid_off, nvid);
+ }
+--- a/soc-repo/vendor/f6display/msm/dp/dp_ctrl.c
++++ b/soc-repo/vendor/f6display/msm/dp/dp_ctrl.c
+@@ -834,10 +834,10 @@
+ 
+ 	if (dp_panel->stream_id == DP_STREAM_0) {
+ 		clk_type = DP_STREAM0_PM;
+-		strlcpy(clk_name, "strm0_pixel_clk", 32);
++		strscpy(clk_name, "strm0_pixel_clk", 32);
+ 	} else if (dp_panel->stream_id == DP_STREAM_1) {
+ 		clk_type = DP_STREAM1_PM;
+-		strlcpy(clk_name, "strm1_pixel_clk", 32);
++		strscpy(clk_name, "strm1_pixel_clk", 32);
+ 	} else {
+ 		DP_ERR("Invalid stream:%d for clk enable\n",
+ 				dp_panel->stream_id);
+--- a/soc-repo/vendor/f6display/msm/dp/dp_debug.c
++++ b/soc-repo/vendor/f6display/msm/dp/dp_debug.c
+@@ -1884,7 +1884,7 @@
+ 
+ 	/* qfprom register dump not supported */
+ 	if (!strcmp(debug->reg_dump, "qfprom_physical"))
+-		strlcpy(debug->reg_dump, "clear", sizeof(debug->reg_dump));
++		strscpy(debug->reg_dump, "clear", sizeof(debug->reg_dump));
+ end:
+ 	return len;
+ }
+--- a/soc-repo/vendor/f6display/msm/dp/dp_display.c
++++ b/soc-repo/vendor/f6display/msm/dp/dp_display.c
+@@ -4043,12 +4043,12 @@
+ 		dp->mst.cbs.set_drv_state(g_dp_display, mst_state);
+ }
+ 
+-static int dp_display_remove(struct platform_device *pdev)
++static void dp_display_remove(struct platform_device *pdev)
+ {
+ 	struct dp_display_private *dp;
+ 
+ 	if (!pdev)
+-		return -EINVAL;
++		return;
+ 
+ 	dp = platform_get_drvdata(pdev);
+ 
+@@ -4070,7 +4070,7 @@
+ 		g_dp_display->dp_aux_ipc_log = NULL;
+ 	}
+ 
+-	return 0;
++	return;
+ }
+ 
+ static int dp_pm_prepare(struct device *dev)
+--- a/soc-repo/vendor/f6display/msm/dp/dp_drm.c
++++ b/soc-repo/vendor/f6display/msm/dp/dp_drm.c
+@@ -1,3 +1,4 @@
++#include <linux/version.h>
+ // SPDX-License-Identifier: GPL-2.0-only
+ /*
+  * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+@@ -819,7 +820,11 @@
+ 	 */
+ 	if (!base_conn->colorspace_property) {
+ 		/* This is the base connector. create the drm property */
++#if (KERNEL_VERSION(6, 3, 0) <= LINUX_VERSION_CODE)
++		rc = drm_mode_create_dp_colorspace_property(base_conn, 0);
++#else
+ 		rc = drm_mode_create_dp_colorspace_property(base_conn);
++#endif
+ 		if (rc)
+ 			return rc;
+ 	} else {
+--- a/soc-repo/vendor/f6display/msm/dp/dp_gpio_hpd.c
++++ b/soc-repo/vendor/f6display/msm/dp/dp_gpio_hpd.c
+@@ -4,6 +4,7 @@
+  * Copyright (c) 2016-2019, The Linux Foundation. All rights reserved.
+  */
+ 
++#include <linux/pinctrl/consumer.h>
+ #include <linux/interrupt.h>
+ #include <linux/delay.h>
+ #include <linux/kernel.h>
+@@ -255,7 +256,7 @@
+ 	}
+ 
+ 	gpio_hpd->gpio_cfg.gpio = gpio;
+-	strlcpy(gpio_hpd->gpio_cfg.gpio_name, hpd_gpio_name,
++	strscpy(gpio_hpd->gpio_cfg.gpio_name, hpd_gpio_name,
+ 		sizeof(gpio_hpd->gpio_cfg.gpio_name));
+ 	gpio_hpd->gpio_cfg.value = 0;
+ 
+--- a/soc-repo/vendor/f6display/msm/dp/dp_lphw_hpd.c
++++ b/soc-repo/vendor/f6display/msm/dp/dp_lphw_hpd.c
+@@ -4,6 +4,7 @@
+  * Copyright (c) 2018-2019, The Linux Foundation. All rights reserved.
+  */
+ 
++#include <linux/pinctrl/consumer.h>
+ #include <linux/interrupt.h>
+ #include <linux/delay.h>
+ #include <linux/kernel.h>
+@@ -368,7 +369,7 @@
+ 	}
+ 
+ 	lphw_hpd->gpio_cfg.gpio = gpio;
+-	strlcpy(lphw_hpd->gpio_cfg.gpio_name, hpd_gpio_name,
++	strscpy(lphw_hpd->gpio_cfg.gpio_name, hpd_gpio_name,
+ 		sizeof(lphw_hpd->gpio_cfg.gpio_name));
+ 	lphw_hpd->gpio_cfg.value = 0;
+ 
+--- a/soc-repo/vendor/f6display/msm/dp/dp_mst_drm.c
++++ b/soc-repo/vendor/f6display/msm/dp/dp_mst_drm.c
+@@ -73,10 +73,19 @@
+ 	int (*update_payload_part1)(struct drm_dp_mst_topology_mgr *mgr,
+ 			struct drm_dp_mst_topology_state *mst_state,
+ 			struct drm_dp_mst_atomic_payload *payload);
++#if (KERNEL_VERSION(6, 10, 0) <= LINUX_VERSION_CODE)
++	int (*update_payload_part2)(struct drm_dp_mst_topology_mgr *mgr,
++			struct drm_dp_mst_atomic_payload *payload);
++#else
+ 	int (*update_payload_part2)(struct drm_dp_mst_topology_mgr *mgr,
+ 			struct drm_atomic_state *state,
+ 			struct drm_dp_mst_atomic_payload *payload);
+-#if (KERNEL_VERSION(6, 1, 25) <= LINUX_VERSION_CODE)
++#endif
++#if (KERNEL_VERSION(6, 7, 0) <= LINUX_VERSION_CODE)
++	void (*reset_vcpi_slots)(struct drm_dp_mst_topology_mgr *mgr,
++			struct drm_dp_mst_topology_state *mst_state,
++			struct drm_dp_mst_atomic_payload *new_payload);
++#elif (KERNEL_VERSION(6, 1, 25) <= LINUX_VERSION_CODE)
+ 	void (*reset_vcpi_slots)(struct drm_dp_mst_topology_mgr *mgr,
+ 			struct drm_dp_mst_topology_state *mst_state,
+ 			const struct drm_dp_mst_atomic_payload *old_payload,
+@@ -302,7 +311,11 @@
+ 	struct drm_dp_mst_topology_state *state;
+ 
+ 	state = to_drm_dp_mst_topology_state(mgr->base.state);
++#if (KERNEL_VERSION(6, 8, 0) <= LINUX_VERSION_CODE)
++	num_slots = DIV_ROUND_UP(pbn, dfixed_trunc(state->pbn_div));
++#else
+ 	num_slots = DIV_ROUND_UP(pbn, state->pbn_div);
++#endif
+ 
+ 	/* max. time slots - one slot for MTP header */
+ 	if (num_slots > 63)
+@@ -321,7 +334,13 @@
+ 	dsc_en = pinfo->comp_info.enabled;
+ 	bpp = dsc_en ? DSC_BPP(pinfo->comp_info.dsc_info.config) : pinfo->bpp;
+ 
++#if (KERNEL_VERSION(6, 8, 0) <= LINUX_VERSION_CODE)
++	pbn = drm_dp_calc_pbn_mode(pinfo->pixel_clk_khz, bpp << 4);
++#elif (KERNEL_VERSION(6, 7, 0) <= LINUX_VERSION_CODE)
++	pbn = drm_dp_calc_pbn_mode(pinfo->pixel_clk_khz, bpp << 4, false);
++#else
+ 	pbn = drm_dp_calc_pbn_mode(pinfo->pixel_clk_khz, bpp, false);
++#endif
+ 	pbn_fp = drm_fixp_from_fraction(pbn, 1);
+ 	pinfo->pbn_no_overhead = pbn;
+ 
+@@ -340,8 +359,31 @@
+ 	return pbn;
+ }
+ 
++#if (KERNEL_VERSION(6, 7, 0) <= LINUX_VERSION_CODE)
++static void _dp_mst_remove_payload(struct drm_dp_mst_topology_mgr *mgr,
++				 struct drm_dp_mst_topology_state *mst_state,
++				 struct drm_dp_mst_atomic_payload *payload)
++{
++	drm_dp_remove_payload_part1(mgr, mst_state, payload);
++	drm_dp_remove_payload_part2(mgr, mst_state, payload, payload);
++}
++#endif
++
+ static const struct dp_drm_mst_fw_helper_ops drm_dp_mst_fw_helper_ops = {
+-#if (KERNEL_VERSION(6, 1, 0) <= LINUX_VERSION_CODE)
++#if (KERNEL_VERSION(6, 7, 0) <= LINUX_VERSION_CODE)
++	.calc_pbn_mode             = dp_mst_calc_pbn_mode,
++	.find_vcpi_slots           = dp_mst_find_vcpi_slots,
++	.atomic_find_time_slots    = drm_dp_atomic_find_time_slots,
++	.update_payload_part1      = drm_dp_add_payload_part1,
++	.check_act_status          = drm_dp_check_act_status,
++	.update_payload_part2      = drm_dp_add_payload_part2,
++	.detect_port_ctx           = dp_mst_detect_port,
++	.get_edid                  = drm_dp_mst_get_edid,
++	.topology_mgr_set_mst      = drm_dp_mst_topology_mgr_set_mst,
++	.get_vcpi_info             = _dp_mst_get_vcpi_info,
++	.atomic_release_time_slots = drm_dp_atomic_release_time_slots,
++	.reset_vcpi_slots          = _dp_mst_remove_payload,
++#elif (KERNEL_VERSION(6, 1, 0) <= LINUX_VERSION_CODE)
+ 	.calc_pbn_mode             = dp_mst_calc_pbn_mode,
+ 	.find_vcpi_slots           = dp_mst_find_vcpi_slots,
+ 	.atomic_find_time_slots    = drm_dp_atomic_find_time_slots,
+@@ -461,8 +503,13 @@
+ #if (KERNEL_VERSION(6, 1, 0) <= LINUX_VERSION_CODE)
+ 	mst_state = to_drm_dp_mst_topology_state(mst->mst_mgr.base.state);
+ 
++#if (KERNEL_VERSION(6, 8, 0) <= LINUX_VERSION_CODE)
++	if (!mst_state->pbn_div.full)
++		mst_state->pbn_div.full = dfixed_const(mst->dp_display->get_mst_pbn_div(mst->dp_display));
++#else
+ 	if (!mst_state->pbn_div)
+ 		mst_state->pbn_div = mst->dp_display->get_mst_pbn_div(mst->dp_display);
++#endif
+ 
+ 	rc = mst->mst_fw_cbs->atomic_find_time_slots(state, &mst->mst_mgr, c_conn->mst_port, pbn);
+ 	if (rc < 0) {
+@@ -729,7 +776,11 @@
+ 		return;
+ 	}
+ 
++#if (KERNEL_VERSION(6, 10, 0) <= LINUX_VERSION_CODE)
++	mst->mst_fw_cbs->update_payload_part2(&mst->mst_mgr, payload);
++#else
+ 	mst->mst_fw_cbs->update_payload_part2(&mst->mst_mgr, mst_state->base.state, payload);
++#endif
+ #else
+ 	mst->mst_fw_cbs->update_payload_part2(&mst->mst_mgr);
+ #endif
+@@ -767,7 +818,9 @@
+ 		return;
+ 	}
+ 
+-#if (KERNEL_VERSION(6, 1, 25) <= LINUX_VERSION_CODE)
++#if (KERNEL_VERSION(6, 7, 0) <= LINUX_VERSION_CODE)
++	mst->mst_fw_cbs->reset_vcpi_slots(&mst->mst_mgr, mst_state, payload);
++#elif (KERNEL_VERSION(6, 1, 25) <= LINUX_VERSION_CODE)
+ 	mst->mst_fw_cbs->reset_vcpi_slots(&mst->mst_mgr, mst_state, payload, payload);
+ #else
+ 	mst->mst_fw_cbs->reset_vcpi_slots(&mst->mst_mgr, mst_state, payload);
+--- a/soc-repo/vendor/f6display/msm/dp/dp_panel.c
++++ b/soc-repo/vendor/f6display/msm/dp/dp_panel.c
+@@ -832,7 +832,7 @@
+ 
+ 	if (HBLANK_MARGIN_EXTRA != 0) {
+ 		HBLANK_MARGIN += HBLANK_MARGIN_EXTRA;
+-		DP_DEBUG("Info: increase HBLANK_MARGIN to %d. (PLUS%d)\n", HBLANK_MARGIN,
++		DP_DEBUG("Info: increase HBLANK_MARGIN to %lld. (PLUS%lld)\n", HBLANK_MARGIN,
+ 			HBLANK_MARGIN_EXTRA);
+ 	}
+ 
+@@ -3141,13 +3141,13 @@
+ 	if (dp_panel->link_info.capabilities & DP_LINK_CAP_CRC) {
+ 		ret = drm_dp_dpcd_readb(drm_aux, DP_TEST_SINK, &buf);
+ 		if (ret != 1) {
+-			DP_ERR("failed to read CRC cap, ret:%d\n", ret);
++			DP_ERR("failed to read CRC cap, ret:%zd\n", ret);
+ 			return -EIO;
+ 		}
+ 
+ 		ret = drm_dp_dpcd_writeb(drm_aux, DP_TEST_SINK, buf | DP_TEST_SINK_START);
+ 		if (ret != 1) {
+-			DP_ERR("failed to enable Sink CRC, ret:%d\n", ret);
++			DP_ERR("failed to enable Sink CRC, ret:%zd\n", ret);
+ 			return -EIO;
+ 		}
+ 
+--- a/soc-repo/vendor/f6display/msm/dp/dp_parser.c
++++ b/soc-repo/vendor/f6display/msm/dp/dp_parser.c
+@@ -4,6 +4,7 @@
+  * Copyright (c) 2012-2021, The Linux Foundation. All rights reserved.
+  */
+ 
++#include <linux/pinctrl/consumer.h>
+ #include <linux/of_gpio.h>
+ #include <linux/of_platform.h>
+ 
+@@ -263,7 +264,7 @@
+ 			continue;
+ 		}
+ 
+-		strlcpy(mp->gpio_config[i].gpio_name, dp_gpios[i],
++		strscpy(mp->gpio_config[i].gpio_name, dp_gpios[i],
+ 			sizeof(mp->gpio_config[i].gpio_name));
+ 
+ 		mp->gpio_config[i].value = 0;
+@@ -629,14 +630,14 @@
+ 				core_clk_index < core_clk_count) {
+ 			struct dss_clk *clk =
+ 				&core_power->clk_config[core_clk_index];
+-			strlcpy(clk->clk_name, clk_name, sizeof(clk->clk_name));
++			strscpy(clk->clk_name, clk_name, sizeof(clk->clk_name));
+ 			clk->type = DSS_CLK_AHB;
+ 			core_clk_index++;
+ 		} else if (dp_parser_check_prefix(link_clk, clk_name) &&
+ 			   link_clk_index < link_clk_count) {
+ 			struct dss_clk *clk =
+ 				&link_power->clk_config[link_clk_index];
+-			strlcpy(clk->clk_name, clk_name, sizeof(clk->clk_name));
++			strscpy(clk->clk_name, clk_name, sizeof(clk->clk_name));
+ 			link_clk_index++;
+ 			clock_mmrm = 0;
+ 			of_property_read_u32_index(dev->of_node, "clock-mmrm", i, &clock_mmrm);
+@@ -652,7 +653,7 @@
+ 			   strm0_clk_index < strm0_clk_count) {
+ 			struct dss_clk *clk =
+ 				&strm0_power->clk_config[strm0_clk_index];
+-			strlcpy(clk->clk_name, clk_name, sizeof(clk->clk_name));
++			strscpy(clk->clk_name, clk_name, sizeof(clk->clk_name));
+ 			strm0_clk_index++;
+ 
+ 			clk->type = DSS_CLK_PCLK;
+@@ -660,7 +661,7 @@
+ 			   strm1_clk_index < strm1_clk_count) {
+ 			struct dss_clk *clk =
+ 				&strm1_power->clk_config[strm1_clk_index];
+-			strlcpy(clk->clk_name, clk_name, sizeof(clk->clk_name));
++			strscpy(clk->clk_name, clk_name, sizeof(clk->clk_name));
+ 			strm1_clk_index++;
+ 
+ 			clk->type = DSS_CLK_PCLK;
+@@ -748,7 +749,7 @@
+ 	parser->qos_cpu_mask = mask;
+ 	parser->qos_cpu_latency = latency;
+ 
+-	DP_DEBUG("qos parsing successful. mask:%x latency:%ld\n", mask, latency);
++	DP_DEBUG("qos parsing successful. mask:%x latency:%u\n", mask, latency);
+ }
+ 
+ static void dp_parser_fec(struct dp_parser *parser)
+--- a/soc-repo/vendor/f6display/msm/dp/dp_pll_4nm.c
++++ b/soc-repo/vendor/f6display/msm/dp/dp_pll_4nm.c
+@@ -591,7 +591,7 @@
+ 	pll->vco_rate = rate;
+ 	rc = dp_vco_set_rate_4nm(pll, rate);
+ 	if (rc < 0) {
+-		DP_ERR("pll rate %s set failed\n", rate);
++		DP_ERR("pll rate %lu set failed\n", rate);
+ 		pll->vco_rate = 0;
+ 		return rc;
+ 	}
+--- a/soc-repo/vendor/f6display/msm/dp/dp_pll_5nm.c
++++ b/soc-repo/vendor/f6display/msm/dp/dp_pll_5nm.c
+@@ -573,7 +573,7 @@
+ 	pll->vco_rate = rate;
+ 	rc = dp_vco_set_rate_5nm(pll, rate);
+ 	if (rc < 0) {
+-		DP_ERR("pll rate %s set failed\n", rate);
++		DP_ERR("pll rate %lu set failed\n", rate);
+ 		pll->vco_rate = 0;
+ 		return rc;
+ 	}
+--- a/soc-repo/vendor/f6display/msm/dp/dp_power.c
++++ b/soc-repo/vendor/f6display/msm/dp/dp_power.c
+@@ -4,6 +4,7 @@
+  * Copyright (c) 2012-2021, The Linux Foundation. All rights reserved.
+  */
+ 
++#include <linux/pinctrl/consumer.h>
+ #include <linux/clk.h>
+ #include <linux/pm_runtime.h>
+ #include "dp_power.h"
+@@ -223,7 +224,7 @@
+ 
+ 		power->pixel_parent = clk_get(dev, "pixel_parent");
+ 		if (IS_ERR(power->pixel_parent)) {
+-			DP_ERR("Unable to get DP pixel RCG parent: %d\n",
++			DP_ERR("Unable to get DP pixel RCG parent: %ld\n",
+ 					PTR_ERR(power->pixel_parent));
+ 			rc = PTR_ERR(power->pixel_parent);
+ 			power->pixel_parent = NULL;
+@@ -232,7 +233,7 @@
+ 
+ 		power->xo_clk = clk_get(dev, "rpmh_cxo_clk");
+ 		if (IS_ERR(power->xo_clk)) {
+-			DP_ERR("Unable to get XO clk: %d\n", PTR_ERR(power->xo_clk));
++			DP_ERR("Unable to get XO clk: %ld\n", PTR_ERR(power->xo_clk));
+ 			rc = PTR_ERR(power->xo_clk);
+ 			power->xo_clk = NULL;
+ 			goto err_xo_clk;
+@@ -241,7 +242,7 @@
+ 		if (power->parser->has_mst) {
+ 			power->pixel1_clk_rcg = clk_get(dev, "pixel1_clk_rcg");
+ 			if (IS_ERR(power->pixel1_clk_rcg)) {
+-				DP_ERR("Unable to get DP pixel1 clk RCG: %d\n",
++				DP_ERR("Unable to get DP pixel1 clk RCG: %ld\n",
+ 						PTR_ERR(power->pixel1_clk_rcg));
+ 				rc = PTR_ERR(power->pixel1_clk_rcg);
+ 				power->pixel1_clk_rcg = NULL;
+--- a/soc-repo/vendor/f6display/msm/dsi/dsi_clk_manager.c
++++ b/soc-repo/vendor/f6display/msm/dsi/dsi_clk_manager.c
+@@ -1356,7 +1356,7 @@
+ 		goto error;
+ 	}
+ 
+-	strlcpy(c->name, client, MAX_STRING_LEN);
++	strscpy(c->name, client, MAX_STRING_LEN);
+ 	c->mngr = mngr;
+ 
+ 	list_add(&c->list, &mngr->client_list);
+--- a/soc-repo/vendor/f6display/msm/dsi/dsi_ctrl.c
++++ b/soc-repo/vendor/f6display/msm/dsi/dsi_ctrl.c
+@@ -2217,7 +2217,7 @@
+ 	return rc;
+ }
+ 
+-static int dsi_ctrl_dev_remove(struct platform_device *pdev)
++static void dsi_ctrl_dev_remove(struct platform_device *pdev)
+ {
+ 	int rc = 0;
+ 	struct dsi_ctrl *dsi_ctrl;
+@@ -2259,7 +2259,7 @@
+ 	devm_kfree(&pdev->dev, dsi_ctrl);
+ 
+ 	platform_set_drvdata(pdev, NULL);
+-	return 0;
++	return;
+ }
+ 
+ static struct platform_driver dsi_ctrl_driver = {
+--- a/soc-repo/vendor/f6display/msm/dsi/dsi_display.c
++++ b/soc-repo/vendor/f6display/msm/dsi/dsi_display.c
+@@ -4,6 +4,7 @@
+  * Copyright (c) 2016-2021, The Linux Foundation. All rights reserved.
+  */
+ 
++#include <linux/vmalloc.h>
+ #include <linux/list.h>
+ #include <linux/of.h>
+ #include <linux/of_gpio.h>
+@@ -316,7 +317,7 @@
+ 	/* use bl_temp as index of dimming bl lut to find the dimming panel backlight */
+ 	if (bl_temp != 0 && panel->bl_config.dimming_bl_lut &&
+ 	    bl_temp < panel->bl_config.dimming_bl_lut->length) {
+-		DSI_DEBUG("before dimming bl_temp = %u, after dimming bl_temp = %lu\n",
++		DSI_DEBUG("before dimming bl_temp = %llu, after dimming bl_temp = %u\n",
+ 			bl_temp, panel->bl_config.dimming_bl_lut->mapped_bl[bl_temp]);
+ 		bl_temp = panel->bl_config.dimming_bl_lut->mapped_bl[bl_temp];
+ 	}
+@@ -712,7 +713,7 @@
+ 		DSI_DEBUG("Dummy panel ID node present for this display\n");
+ 		display->panel_id = ~0x0;
+ 	} else {
+-		DSI_DEBUG("panel id found: %lx\n", display->panel_id);
++		DSI_DEBUG("panel id found: %llx\n", display->panel_id);
+ 	}
+ }
+ 
+@@ -2150,7 +2151,7 @@
+ 	char secondary_panel_str[] = "_secondary";
+ 	int i;
+ 
+-	strlcpy(panel_name, display->name, SEC_PANEL_NAME_MAX_LEN);
++	strscpy(panel_name, display->name, SEC_PANEL_NAME_MAX_LEN);
+ 	if (strcmp(display->display_type, "secondary") == 0)
+ 		strlcat(panel_name, secondary_panel_str, SEC_PANEL_NAME_MAX_LEN);
+ 
+@@ -2812,7 +2813,7 @@
+ 	int i, j;
+ 
+ 	for (i = 0; i < MAX_DSI_ACTIVE_DISPLAY; i++) {
+-		strlcpy(disp_buf, boot_displays[i].boot_param,
++		strscpy(disp_buf, boot_displays[i].boot_param,
+ 			MAX_CMDLINE_PARAM_LEN);
+ 
+ 		pos = strnstr(disp_buf, ":", strlen(disp_buf));
+@@ -6373,21 +6374,21 @@
+ 	return rc;
+ }
+ 
+-int dsi_display_dev_remove(struct platform_device *pdev)
+-{
+-	int rc = 0, i = 0;
++void dsi_display_dev_remove(struct platform_device *pdev)
++{
++	int i = 0;
+ 	struct dsi_display *display;
+ 	struct dsi_display_ctrl *ctrl;
+ 
+ 	if (!pdev) {
+ 		DSI_ERR("Invalid device\n");
+-		return -EINVAL;
++		return;
+ 	}
+ 
+ 	display = platform_get_drvdata(pdev);
+ 	if (!display || !display->panel_node) {
+ 		DSI_ERR("invalid display\n");
+-		return -EINVAL;
++		return;
+ 	}
+ 
+ #ifdef MI_DISPLAY_MODIFY
+@@ -6419,7 +6420,7 @@
+ 
+ 	platform_set_drvdata(pdev, NULL);
+ 	devm_kfree(&pdev->dev, display);
+-	return rc;
++	return;
+ }
+ 
+ int dsi_display_get_num_of_displays(void)
+@@ -9513,7 +9514,7 @@
+ 		DSI_DEBUG("dynamic bit clock rate cleared\n");
+ 		return 0;
+ 	} else if (display->dyn_bit_clk < mode->priv_info->min_dsi_clk_hz) {
+-		DSI_ERR("dynamic bit clock rate %llu smaller than minimum value:%llu\n",
++		DSI_ERR("dynamic bit clock rate %u smaller than minimum value:%llu\n",
+ 				display->dyn_bit_clk, mode->priv_info->min_dsi_clk_hz);
+ 		return -EINVAL;
+ 	}
+--- a/soc-repo/vendor/f6display/msm/dsi/dsi_display.h
++++ b/soc-repo/vendor/f6display/msm/dsi/dsi_display.h
+@@ -311,7 +311,7 @@
+ };
+ 
+ int dsi_display_dev_probe(struct platform_device *pdev);
+-int dsi_display_dev_remove(struct platform_device *pdev);
++void dsi_display_dev_remove(struct platform_device *pdev);
+ 
+ /**
+  * dsi_display_get_num_of_displays() - returns number of display devices
+--- a/soc-repo/vendor/f6display/msm/dsi/dsi_drm.c
++++ b/soc-repo/vendor/f6display/msm/dsi/dsi_drm.c
+@@ -1621,7 +1621,7 @@
+ 	display->dyn_bit_clk_pending = true;
+ 
+ 	SDE_EVT32(display->dyn_bit_clk);
+-	DSI_DEBUG("update dynamic bit clock rate to %llu\n", display->dyn_bit_clk);
++	DSI_DEBUG("update dynamic bit clock rate to %u\n", display->dyn_bit_clk);
+ 
+ 	return 0;
+ }
+--- a/soc-repo/vendor/f6display/msm/dsi/dsi_panel.c
++++ b/soc-repo/vendor/f6display/msm/dsi/dsi_panel.c
+@@ -4,6 +4,8 @@
+  * Copyright (c) 2016-2021, The Linux Foundation. All rights reserved.
+  */
+ 
++#include <linux/vmalloc.h>
++#include <linux/pinctrl/consumer.h>
+ #include <linux/delay.h>
+ #include <linux/firmware.h>
+ #include <linux/mm.h>
+@@ -4597,7 +4599,7 @@
+ 		token = strsep(&raw_calib_data, "\n");
+ 		rc = kstrtoint(token, 16, &val);
+ 		if (rc) {
+-			DSI_ERR("Error converting %s: %d, aborting calibration data\n",
++			DSI_ERR("Error converting %d: %s, aborting calibration data\n",
+ 					rc, token);
+ 			kvfree(panel->calib_data.data);
+ 			panel->calib_data.data = NULL;
+@@ -4626,7 +4628,7 @@
+ 	if (ret)
+ 		return ret;
+ 
+-	DSI_INFO("found calibration data for %s display, size: %llu\n",
++	DSI_INFO("found calibration data for %s display, size: %zu\n",
+ 				panel->type, fw->size);
+ 	fw_size = fw->size;
+ 
+--- a/soc-repo/vendor/f6display/msm/dsi/dsi_parser.c
++++ b/soc-repo/vendor/f6display/msm/dsi/dsi_parser.c
+@@ -206,7 +206,7 @@
+ 		char *to_int, *tmp;
+ 		char item[SZ_128];
+ 
+-		strlcpy(item, prop->items[i], SZ_128);
++		strscpy(item, prop->items[i], SZ_128);
+ 
+ 		tmp = item;
+ 
+@@ -250,7 +250,7 @@
+ 	if (!prop->raw)
+ 		goto end;
+ 
+-	strlcpy(prop->raw, buf, buf_len + 1);
++	strscpy(prop->raw, buf, buf_len + 1);
+ 
+ 	found = true;
+ 
+@@ -573,7 +573,7 @@
+ 	if (!prop->value)
+ 		goto end;
+ 
+-	strlcpy(item, prop->value, SZ_128);
++	strscpy(item, prop->value, SZ_128);
+ 	property = item;
+ 	to_int = strsep(&property, "x");
+ 
+@@ -616,7 +616,7 @@
+ 		goto end;
+ 	}
+ 
+-	strlcpy(item, prop->items[index], SZ_128);
++	strscpy(item, prop->items[index], SZ_128);
+ 	property = item;
+ 	to_int = strsep(&property, "x");
+ 
+@@ -659,7 +659,7 @@
+ 		char item[SZ_128];
+ 		char *to_int, *tmp;
+ 
+-		strlcpy(item, prop->items[i], SZ_128);
++		strscpy(item, prop->items[i], SZ_128);
+ 
+ 		tmp = item;
+ 
+@@ -1277,7 +1277,7 @@
+ 
+ 	parser->dev = dev;
+ 
+-	strlcpy(parser->file_name, "dsi_prop", sizeof(parser->file_name));
++	strscpy(parser->file_name, "dsi_prop", sizeof(parser->file_name));
+ 
+ 	return parser;
+ end:
+--- a/soc-repo/vendor/f6display/msm/dsi/dsi_phy.c
++++ b/soc-repo/vendor/f6display/msm/dsi/dsi_phy.c
+@@ -483,7 +483,7 @@
+ 	return rc;
+ }
+ 
+-static int dsi_phy_driver_remove(struct platform_device *pdev)
++static void dsi_phy_driver_remove(struct platform_device *pdev)
+ {
+ 	int rc = 0;
+ 	struct msm_dsi_phy *phy = platform_get_drvdata(pdev);
+@@ -491,7 +491,7 @@
+ 
+ 	if (!pdev || !phy) {
+ 		DSI_PHY_ERR(phy, "Invalid device\n");
+-		return -EINVAL;
++		return;
+ 	}
+ 
+ 	mutex_lock(&dsi_phy_list_lock);
+@@ -528,7 +528,7 @@
+ 
+ 	platform_set_drvdata(pdev, NULL);
+ 
+-	return 0;
++	return;
+ }
+ 
+ static struct platform_driver dsi_phy_platform_driver = {
+--- a/soc-repo/vendor/f6display/msm/dsi/dsi_pll_4nm.c
++++ b/soc-repo/vendor/f6display/msm/dsi/dsi_pll_4nm.c
+@@ -714,7 +714,7 @@
+ 	 * calculate clock rates that were set as part of UEFI.
+ 	 */
+ 	if (pll->byteclk_rate != 0) {
+-		DSI_PLL_DBG(pll, "returning byte clk rate = %lld %lld\n", pll->byteclk_rate,
++		DSI_PLL_DBG(pll, "returning byte clk rate = %lld %lu\n", pll->byteclk_rate,
+ 				parent_rate);
+ 		return  pll->byteclk_rate;
+ 	}
+@@ -754,7 +754,7 @@
+ 	 * calculate the clock rates that were set as part of UEFI.
+ 	 */
+ 	if (pll->pclk_rate != 0) {
+-		DSI_PLL_DBG(pll, "returning pclk rate = %lld %lld\n", pll->pclk_rate, parent_rate);
++		DSI_PLL_DBG(pll, "returning pclk rate = %lld %lu\n", pll->pclk_rate, parent_rate);
+ 		return pll->pclk_rate;
+ 	}
+ 
+@@ -1173,7 +1173,7 @@
+ 		return -EINVAL;
+ 	}
+ 
+-	DSI_PLL_DBG(pll_res, "rate=%lu\n", pll_res->vco_rate);
++	DSI_PLL_DBG(pll_res, "rate=%lld\n", pll_res->vco_rate);
+ 
+ 	pll_res->vco_current_rate = pll_res->vco_rate;
+ 
+@@ -1407,11 +1407,11 @@
+ 
+ 	rc = dsi_pll_read_stored_trim_codes(rsc, rate);
+ 	if (rc) {
+-		DSI_PLL_ERR(rsc, "cannot find pll codes rate=%ld\n", rate);
++		DSI_PLL_ERR(rsc, "cannot find pll codes rate=%u\n", rate);
+ 		return -EINVAL;
+ 	}
+ 
+-	DSI_PLL_DBG(rsc, "ndx=%d, rate=%lu\n", rsc->index, rate);
++	DSI_PLL_DBG(rsc, "ndx=%d, rate=%u\n", rsc->index, rate);
+ 	rsc->vco_current_rate = rate;
+ 
+ 	dsi_pll_calc_dec_frac(pll, rsc);
+--- a/soc-repo/vendor/f6display/msm/dsi/dsi_pll_5nm.c
++++ b/soc-repo/vendor/f6display/msm/dsi/dsi_pll_5nm.c
+@@ -767,7 +767,7 @@
+ 	 * calculate clock rates that were set as part of UEFI.
+ 	 */
+ 	if (pll->byteclk_rate != 0) {
+-		DSI_PLL_DBG(pll, "returning byte clk rate = %lld %lld\n",
++		DSI_PLL_DBG(pll, "returning byte clk rate = %lld %lu\n",
+ 				pll->byteclk_rate, parent_rate);
+ 		return  pll->byteclk_rate;
+ 	}
+@@ -808,7 +808,7 @@
+ 	 * calculate the clock rates that were set as part of UEFI.
+ 	 */
+ 	if (pll->pclk_rate != 0) {
+-		DSI_PLL_DBG(pll, "returning pclk rate = %lld %lld\n",
++		DSI_PLL_DBG(pll, "returning pclk rate = %lld %lu\n",
+ 				pll->pclk_rate, parent_rate);
+ 		return pll->pclk_rate;
+ 	}
+@@ -1240,7 +1240,7 @@
+ 		return -EINVAL;
+ 	}
+ 
+-	DSI_PLL_DBG(pll_res, "rate=%lu\n", pll_res->vco_rate);
++	DSI_PLL_DBG(pll_res, "rate=%lld\n", pll_res->vco_rate);
+ 
+ 	pll_res->vco_current_rate = pll_res->vco_rate;
+ 
+@@ -1509,11 +1509,11 @@
+ 
+ 	rc = dsi_pll_read_stored_trim_codes(rsc, rate);
+ 	if (rc) {
+-		DSI_PLL_ERR(rsc, "cannot find pll codes rate=%ld\n", rate);
++		DSI_PLL_ERR(rsc, "cannot find pll codes rate=%u\n", rate);
+ 		return -EINVAL;
+ 	}
+ 
+-	DSI_PLL_DBG(rsc, "ndx=%d, rate=%lu\n", rsc->index, rate);
++	DSI_PLL_DBG(rsc, "ndx=%d, rate=%u\n", rsc->index, rate);
+ 	rsc->vco_current_rate = rate;
+ 
+ 	dsi_pll_calc_dec_frac(pll, rsc);
+--- a/soc-repo/vendor/f6display/msm/mi_disp/mi_disp_core.c
++++ b/soc-repo/vendor/f6display/msm/mi_disp/mi_disp_core.c
+@@ -95,7 +95,7 @@
+   return g_disp_core;
+ }
+ 
+-static char *mi_disp_devnode(struct device *dev, umode_t *mode) {
++static char *mi_disp_devnode(const struct device *dev, umode_t *mode) {
+   return kasprintf(GFP_KERNEL, "%s/%s", MI_DISPLAY_CLASS, dev_name(dev));
+ }
+ 
+@@ -115,7 +115,7 @@
+     goto err_exit;
+   }
+ 
+-  disp_core->class = class_create(THIS_MODULE, MI_DISPLAY_CLASS);
++  disp_core->class = class_create(MI_DISPLAY_CLASS);
+   if (IS_ERR(disp_core->class)) {
+     DISP_ERROR("class_create failed for %s\n", MI_DISPLAY_CLASS);
+     ret = PTR_ERR(disp_core->class);
+--- a/soc-repo/vendor/f6display/msm/mi_disp/mi_disp_feature.c
++++ b/soc-repo/vendor/f6display/msm/mi_disp/mi_disp_feature.c
+@@ -161,6 +161,7 @@
+     goto err_procfs;
+   }
+ 
++  mi_display_bark_lifetime(dd_ptr, true);
+   DISP_INFO("attach %s display(%s intf) success\n", get_disp_id_name(disp_id),
+             get_disp_intf_type_name(intf_type));
+ 
+@@ -208,6 +209,7 @@
+     return -EINVAL;
+   }
+ 
++  mi_display_bark_lifetime(dd_ptr, false);
+   ret = mi_disp_debugfs_deinit(dd_ptr, disp_id);
+   if (ret < 0)
+     DISP_ERROR("failed to remove debugfs entry\n");
+@@ -337,7 +339,6 @@
+ #endif
+     .poll = mi_disp_poll,
+     .read = mi_disp_read,
+-    .llseek = no_llseek,
+ };
+ 
+ int mi_disp_feature_init(void) {
+--- a/soc-repo/vendor/f6display/msm/mi_disp/mi_disp_feature.h
++++ b/soc-repo/vendor/f6display/msm/mi_disp/mi_disp_feature.h
+@@ -55,6 +55,8 @@
+ 
+   struct disp_lhbm_fod *lhbm_fod_ptr;
+ };
++
++void mi_display_bark_lifetime(struct disp_display *dd, bool attach);
+ 
+ struct disp_feature {
+   u32 version;
+--- a/soc-repo/vendor/f6display/msm/mi_disp/mi_disp_file.c
++++ b/soc-repo/vendor/f6display/msm/mi_disp/mi_disp_file.c
+@@ -135,7 +135,7 @@
+       unsigned copy_length = length - e->offset;
+ 
+       bool partial_read = false;
+-      DISP_DEBUG("length is: %d, offset is: %d, count is %d", length, e->offset,
++      DISP_DEBUG("length is: %d, offset is: %d, count is %zu", length, e->offset,
+                  count);
+       if (copy_length > count - ret) {
+         copy_length = count - ret;
+--- a/soc-repo/vendor/f6display/msm/mi_disp/mi_disp_lhbm.c
++++ b/soc-repo/vendor/f6display/msm/mi_disp/mi_disp_lhbm.c
+@@ -351,7 +351,7 @@
+         ctl.feature_val = LOCAL_HBM_NORMAL_WHITE_110NIT;
+     } else {
+       DISP_ERROR("invalid target_brightness = %d\n",
+-                 lhbm_fod->target_brightness);
++                 atomic_read(&lhbm_fod->target_brightness));
+     }
+     break;
+   case LHBM_TARGET_BRIGHTNESS_OFF_AUTH_STOP:
+--- a/soc-repo/vendor/f6display/msm/mi_disp/mi_disp_log.c
++++ b/soc-repo/vendor/f6display/msm/mi_disp/mi_disp_log.c
+@@ -468,7 +468,6 @@
+     .write = mi_disp_log_write,
+     .release = mi_disp_log_release,
+     .poll = mi_disp_log_poll,
+-    .llseek = no_llseek,
+ };
+ 
+ static ssize_t info_show(struct device *device, struct device_attribute *attr,
+--- a/soc-repo/vendor/f6display/msm/mi_disp/mi_disp_parser.c
++++ b/soc-repo/vendor/f6display/msm/mi_disp/mi_disp_parser.c
+@@ -28,9 +28,17 @@
+   struct dsi_parser_utils *utils = &panel->utils;
+   struct mi_dsi_panel_cfg *mi_cfg = &panel->mi_cfg;
+ 
+-  mi_cfg->esd_err_irq_gpio = of_get_named_gpio_flags(
+-      utils->data, "mi,esd-err-irq-gpio", 0,
+-      (enum of_gpio_flags *)&(mi_cfg->esd_err_irq_flags));
++  mi_cfg->esd_err_irq_gpio = of_get_named_gpio(
++      utils->data, "mi,esd-err-irq-gpio", 0);
++  {
++    struct of_phandle_args a;
++    if (!of_parse_phandle_with_args(utils->data, "mi,esd-err-irq-gpio",
++                                    "#gpio-cells", 0, &a)) {
++      if (a.args_count >= 2)
++        mi_cfg->esd_err_irq_flags = a.args[1];
++      of_node_put(a.np);
++    }
++  }
+   if (gpio_is_valid(mi_cfg->esd_err_irq_gpio)) {
+     mi_cfg->esd_err_irq = gpio_to_irq(mi_cfg->esd_err_irq_gpio);
+     rc = gpio_request(mi_cfg->esd_err_irq_gpio, "esd_err_irq_gpio");
+@@ -43,9 +51,17 @@
+     rc = -EINVAL;
+   }
+ 
+-  mi_cfg->esd_err_irq_gpio_second = of_get_named_gpio_flags(
+-      utils->data, "mi,esd-err-irq-gpio-second", 0,
+-      (enum of_gpio_flags *)&(mi_cfg->esd_err_irq_flags_second));
++  mi_cfg->esd_err_irq_gpio_second = of_get_named_gpio(
++      utils->data, "mi,esd-err-irq-gpio-second", 0);
++  {
++    struct of_phandle_args a;
++    if (!of_parse_phandle_with_args(utils->data, "mi,esd-err-irq-gpio-second",
++                                    "#gpio-cells", 0, &a)) {
++      if (a.args_count >= 2)
++        mi_cfg->esd_err_irq_flags_second = a.args[1];
++      of_node_put(a.np);
++    }
++  }
+   if (gpio_is_valid(mi_cfg->esd_err_irq_gpio_second)) {
+     mi_cfg->esd_err_irq_second = gpio_to_irq(mi_cfg->esd_err_irq_gpio_second);
+     rc = gpio_request(mi_cfg->esd_err_irq_gpio_second,
+@@ -88,8 +104,9 @@
+       mi_get_panel_id(panel->mi_cfg.mi_panel_id) == N3_PANEL_PA) {
+     gamma_ptr = qcom_smem_get(QCOM_SMEM_HOST_ANY, SMEM_SW_DISPLAY_GAMMA_TABLE,
+                               &item_size);
+-    if (!IS_ERR(gamma_ptr) && item_size > 0) {
+-      DSI_INFO("gamma data size %d\n", item_size);
++    if (!IS_ERR_OR_NULL(gamma_ptr) &&
++        item_size > 0 && item_size <= sizeof(mi_cfg->gamma_rgb_param)) {
++      DSI_INFO("gamma data size %zu\n", item_size);
+       memcpy(mi_cfg->gamma_rgb_param, gamma_ptr, item_size);
+       for (i = 4; i < item_size; i += 2) {
+         tmp = ((mi_cfg->gamma_rgb_param[i - 1]) << 8) |
+@@ -158,8 +175,9 @@
+       mi_get_panel_id(panel->mi_cfg.mi_panel_id) == N1_PANEL_PA) {
+     lhbm_ptr = qcom_smem_get(QCOM_SMEM_HOST_ANY, SMEM_SW_DISPLAY_LHBM_TABLE,
+                              &item_size);
+-    if (!IS_ERR(lhbm_ptr) && item_size > 0) {
+-      DSI_INFO("lhbm data size %d\n", item_size);
++    if (!IS_ERR_OR_NULL(lhbm_ptr) &&
++        item_size > 0 && item_size <= sizeof(mi_cfg->lhbm_param)) {
++      DSI_INFO("lhbm data size %zu\n", item_size);
+       memcpy(mi_cfg->lhbm_param, lhbm_ptr, item_size);
+       for (i = 1; i < item_size; i += 2) {
+         tmp = ((mi_cfg->lhbm_param[i - 1]) << 8) | mi_cfg->lhbm_param[i];
+@@ -176,8 +194,9 @@
+   } else if (mi_get_panel_id(panel->mi_cfg.mi_panel_id) == N11U_PANEL_PA) {
+     lhbm_ptr = qcom_smem_get(QCOM_SMEM_HOST_ANY, SMEM_SW_DISPLAY_LHBM_TABLE,
+                              &item_size);
+-    if (!IS_ERR(lhbm_ptr) && item_size > 0) {
+-      DSI_INFO("lhbm data size %d\n", item_size);
++    if (!IS_ERR_OR_NULL(lhbm_ptr) &&
++        item_size > 0 && item_size <= sizeof(mi_cfg->lhbm_gamma_param)) {
++      DSI_INFO("lhbm data size %zu\n", item_size);
+       memcpy(mi_cfg->lhbm_gamma_param, lhbm_ptr, item_size);
+       for (i = 1; i < item_size; i += 2) {
+         tmp = ((mi_cfg->lhbm_gamma_param[i - 1]) << 8) |
+@@ -195,8 +214,9 @@
+   } else if (mi_get_panel_id(panel->mi_cfg.mi_panel_id) == N3_PANEL_PA) {
+     lhbm_ptr = qcom_smem_get(QCOM_SMEM_HOST_ANY, SMEM_SW_DISPLAY_LHBM_TABLE,
+                              &item_size);
+-    if (!IS_ERR(lhbm_ptr) && item_size > 0) {
+-      DSI_INFO("lhbm data size %d\n", item_size);
++    if (!IS_ERR_OR_NULL(lhbm_ptr) &&
++        item_size > 0 && item_size <= sizeof(mi_cfg->lhbm_rgb_param)) {
++      DSI_INFO("lhbm data size %zu\n", item_size);
+       memcpy(mi_cfg->lhbm_rgb_param, lhbm_ptr, item_size);
+       for (i = 3; i < item_size; i += 2) {
+         tmp =
+@@ -214,8 +234,9 @@
+   } else if (mi_get_panel_id(panel->mi_cfg.mi_panel_id) == N9_PANEL_PA) {
+     lhbm_ptr = qcom_smem_get(QCOM_SMEM_HOST_ANY, SMEM_SW_DISPLAY_LHBM_TABLE,
+                              &item_size);
+-    if (!IS_ERR(lhbm_ptr) && item_size > 0) {
+-      DSI_INFO("lhbm data size %d\n", item_size);
++    if (!IS_ERR_OR_NULL(lhbm_ptr) &&
++        item_size > 0 && item_size <= sizeof(mi_cfg->lhbm_rgb_param)) {
++      DSI_INFO("lhbm data size %zu\n", item_size);
+       memcpy(mi_cfg->lhbm_rgb_param, lhbm_ptr, item_size);
+       for (i = 1; i < item_size; i += 2) {
+         tmp =
+@@ -233,8 +254,9 @@
+   } else if (mi_get_panel_id(panel->mi_cfg.mi_panel_id) == N16T_PANEL_PA) {
+     lhbm_ptr = qcom_smem_get(QCOM_SMEM_HOST_ANY, SMEM_SW_DISPLAY_LHBM_TABLE,
+                              &item_size);
+-    if (!IS_ERR(lhbm_ptr) && item_size > 0) {
+-      DSI_INFO("lhbm data size %d\n", item_size);
++    if (!IS_ERR_OR_NULL(lhbm_ptr) &&
++        item_size == sizeof(mi_cfg->lhbm_rgb_param)) {
++      DSI_INFO("lhbm data size %zu\n", item_size);
+       memcpy(mi_cfg->lhbm_rgb_param, lhbm_ptr, item_size);
+       for (i = 1; i < item_size; i += 2) {
+         tmp =
+@@ -253,8 +275,9 @@
+              mi_get_panel_id(panel->mi_cfg.mi_panel_id) == O16U_PANEL_PB) {
+     lhbm_ptr = qcom_smem_get(QCOM_SMEM_HOST_ANY, SMEM_SW_DISPLAY_LHBM_TABLE,
+                              &item_size);
+-    if (!IS_ERR(lhbm_ptr) && item_size > 0) {
+-      DSI_INFO("lhbm data size %d\n", item_size);
++    if (!IS_ERR_OR_NULL(lhbm_ptr) &&
++        item_size > 0 && item_size <= sizeof(mi_cfg->lhbm_rgb_param)) {
++      DSI_INFO("lhbm data size %zu\n", item_size);
+       memcpy(mi_cfg->lhbm_rgb_param, lhbm_ptr, item_size);
+       for (i = 1; i < item_size; i += 2) {
+         tmp =
+@@ -285,8 +308,9 @@
+       mi_get_panel_id(panel->mi_cfg.mi_panel_id) == O81_PANEL_PB) {
+     lockdown_ptr = qcom_smem_get(QCOM_SMEM_HOST_ANY,
+                                  SMEM_SW_DISPLAY_LOCKDOWN_TABLE, &item_size);
+-    if (!IS_ERR(lockdown_ptr) && item_size > 0) {
+-      DISP_ERROR("O81/O82 lockdown data size= %d\n", item_size);
++    if (!IS_ERR_OR_NULL(lockdown_ptr) && item_size > 0 &&
++        item_size <= sizeof(mi_cfg->lockdown_cfg.lockdown_param)) {
++      DISP_ERROR("O81/O82 lockdown data size= %zu\n", item_size);
+       memcpy(mi_cfg->lockdown_cfg.lockdown_param, lockdown_ptr, item_size);
+     }
+     for (i = 0; i < 8; i++) {
+--- a/soc-repo/vendor/f6display/msm/mi_disp/mi_dsi_display.c
++++ b/soc-repo/vendor/f6display/msm/mi_disp/mi_dsi_display.c
+@@ -691,7 +691,7 @@
+       goto exit_free0;
+     }
+     if (tmp_data > sizeof(g_dsi_read_info.rx_buf)) {
+-      DISP_ERROR("read size exceeding the limit %d\n",
++      DISP_ERROR("read size exceeding the limit %lu\n",
+                  sizeof(g_dsi_read_info.rx_buf));
+       goto exit_free0;
+     }
+@@ -1461,14 +1461,13 @@
+   struct mi_dsi_panel_cfg *mi_cfg = &dsi_panel->mi_cfg;
+   struct dsi_panel_reset_config *r_config = &dsi_panel->reset_config;
+   unsigned long mode_flags_backup = 0;
+-  int pmic_pwrkey_status = mi_cfg->pmic_pwrkey_status;
+   int rc = 0;
+ 
+   mi_dsi_acquire_wakelock(dsi_panel);
+ 
+   dsi_panel_acquire_panel_lock(dsi_panel);
+   if (dsi_panel->panel_initialized &&
+-      pmic_pwrkey_status == PMIC_PWRKEY_BARK_TRIGGER) {
++      READ_ONCE(mi_cfg->pmic_pwrkey_status) == PMIC_PWRKEY_BARK_TRIGGER) {
+     /* First disable esd irq, then send panel off cmd */
+     if (mi_cfg->esd_err_enabled) {
+       mi_dsi_panel_esd_irq_ctrl_locked(dsi_panel, false);
+@@ -1501,38 +1500,51 @@
+ 
+   mi_dsi_release_wakelock(dsi_panel);
+ 
+-  kfree(delayed_work);
+-}
+-
+-int mi_display_pm_suspend_delayed_work(struct dsi_display *display) {
+-  int disp_id = 0;
+-  struct disp_feature *df = mi_get_disp_feature();
+-  struct dsi_panel *panel = display->panel;
+-  struct disp_display *dd_ptr;
+-  struct disp_delayed_work *suspend_delayed_work;
+-
+-  if (!panel) {
+-    DISP_ERROR("invalid params\n");
+-    return -EINVAL;
+-  }
+-
+-  suspend_delayed_work = kzalloc(sizeof(*suspend_delayed_work), GFP_KERNEL);
+-  if (!suspend_delayed_work) {
+-    DISP_ERROR("failed to allocate delayed_work buffer\n");
+-    return -ENOMEM;
+-  }
+-
+-  disp_id = mi_get_disp_id(panel->type);
+-  dd_ptr = &df->d_display[disp_id];
+-
+-  kthread_init_delayed_work(&suspend_delayed_work->delayed_work,
++}
++
++/* Only the primary N16T panel registers for the two PMIC bark IRQs.
++ * Coalesce duplicate edges. No queued work can outlive the display worker. */
++extern void mi_display_pwrkey_callback_set(int (*cb)(int));
++static struct disp_delayed_work peridot_bark_work;
++
++void mi_display_bark_lifetime(struct disp_display *dd, bool attach)
++{
++  struct dsi_display *dsi;
++  int id;
++
++  if (dd->disp_id != MI_DISP_PRIMARY || dd->intf_type != MI_INTF_DSI)
++    return;
++  if (!attach) {
++    if (peridot_bark_work.dd_ptr == dd) {
++      mi_display_pwrkey_callback_set(NULL);
++      kthread_cancel_delayed_work_sync(&peridot_bark_work.delayed_work);
++      peridot_bark_work.dd_ptr = NULL;
++      peridot_bark_work.data = NULL;
++    }
++    return;
++  }
++  dsi = dd->display;
++  if (!dsi || !dsi->panel || IS_ERR_OR_NULL(dd->worker))
++    return;
++  id = mi_get_panel_id_by_dsi_panel(dsi->panel);
++  if (id != N16T_PANEL_PA && id != N16T_PANEL_PB && id != N16T_PANEL_PC)
++    return;
++  kthread_init_delayed_work(&peridot_bark_work.delayed_work,
+                             mi_display_pm_suspend_delayed_work_handler);
+-  suspend_delayed_work->dd_ptr = dd_ptr;
+-  suspend_delayed_work->wq = &dd_ptr->pending_wq;
+-  suspend_delayed_work->data = panel;
+-  return kthread_queue_delayed_work(
+-      dd_ptr->worker, &suspend_delayed_work->delayed_work,
+-      msecs_to_jiffies(DISPLAY_DELAY_SHUTDOWN_TIME_MS));
++  peridot_bark_work.dd_ptr = dd;
++  peridot_bark_work.data = dsi->panel;
++  mi_display_pwrkey_callback_set(mi_display_powerkey_callback);
++}
++
++int mi_display_pm_suspend_delayed_work(struct dsi_display *display)
++{
++  struct disp_display *dd = peridot_bark_work.dd_ptr;
++
++  if (!dd || display != dd->display || display->panel != peridot_bark_work.data)
++    return -ENODEV;
++  kthread_mod_delayed_work(dd->worker, &peridot_bark_work.delayed_work,
++                           msecs_to_jiffies(DISPLAY_DELAY_SHUTDOWN_TIME_MS));
++  return 0;
+ }
+ 
+ int mi_display_powerkey_callback(int status) {
+@@ -1547,7 +1559,7 @@
+ 
+   panel = dsi_display->panel;
+   mi_cfg = &panel->mi_cfg;
+-  mi_cfg->pmic_pwrkey_status = status;
++  WRITE_ONCE(mi_cfg->pmic_pwrkey_status, status);
+ 
+   if (status == PMIC_PWRKEY_BARK_TRIGGER) {
+     return mi_display_pm_suspend_delayed_work(dsi_display);
+--- a/soc-repo/vendor/f6display/msm/mi_disp/mi_dsi_panel.c
++++ b/soc-repo/vendor/f6display/msm/mi_disp/mi_dsi_panel.c
+@@ -39,8 +39,6 @@
+ 
+ struct dsi_panel *g_panel;
+ 
+-typedef int (*mi_display_pwrkey_callback)(int);
+-extern void mi_display_pwrkey_callback_set(mi_display_pwrkey_callback);
+ 
+ static int mi_panel_id_init(struct dsi_panel *panel) {
+   if (!panel) {
+@@ -118,24 +116,6 @@
+ 
+   mi_dsi_panel_parse_config(panel);
+   atomic_set(&mi_cfg->brightness_clone, 0);
+-  if ((mi_get_panel_id_by_dsi_panel(panel) == N3_PANEL_PA) ||
+-      (mi_get_panel_id_by_dsi_panel(panel) == N2_PANEL_PA) ||
+-      (mi_get_panel_id_by_dsi_panel(panel) == N1_PANEL_PA) ||
+-      (mi_get_panel_id_by_dsi_panel(panel) == N8_PANEL_PA) ||
+-      (mi_get_panel_id_by_dsi_panel(panel) == N8_PANEL_SA) ||
+-      (mi_get_panel_id_by_dsi_panel(panel) == N18_PANEL_PA) ||
+-      (mi_get_panel_id_by_dsi_panel(panel) == N18_PANEL_SA) ||
+-      (mi_get_panel_id_by_dsi_panel(panel) == N16T_PANEL_PA) ||
+-      (mi_get_panel_id_by_dsi_panel(panel) == N16T_PANEL_PB) ||
+-      (mi_get_panel_id_by_dsi_panel(panel) == N16T_PANEL_PC) ||
+-      (mi_get_panel_id_by_dsi_panel(panel) == O16U_PANEL_PA) ||
+-      (mi_get_panel_id_by_dsi_panel(panel) == O16U_PANEL_PB) ||
+-      (mi_get_panel_id_by_dsi_panel(panel) == O82_PANEL_PA) ||
+-      (mi_get_panel_id_by_dsi_panel(panel) == O82_PANEL_PB) ||
+-      (mi_get_panel_id_by_dsi_panel(panel) == O81_PANEL_PA) ||
+-      (mi_get_panel_id_by_dsi_panel(panel) == O81_PANEL_PB)) {
+-    mi_display_pwrkey_callback_set(mi_display_powerkey_callback);
+-  }
+   return 0;
+ }
+ 
+@@ -1066,7 +1046,7 @@
+     }
+ 
+     if (mi_get_backlight_log_mask() & BACKLIGHT_LOG_ENABLE) {
+-      DISP_INFO("[%s] [0x51 backlight debug] tx_len = %d\n", panel->type,
++      DISP_INFO("[%s] [0x51 backlight debug] tx_len = %zu\n", panel->type,
+                 cmd->msg.tx_len);
+       for (i = 0; i < cmd->msg.tx_len; i++) {
+         DISP_INFO("[%s] [0x51 backlight debug] tx_buf[%d] = 0x%02X\n",
+@@ -1603,7 +1583,7 @@
+ 
+   for (i = 0; i < cmd_count; i++) {
+     memset(buffer, 0, buf_size);
+-    buf_count = snprintf(buffer, buf_size, "%02X", cmds->msg.tx_len);
++    buf_count = snprintf(buffer, buf_size, "%02zX", cmds->msg.tx_len);
+     tx_buf = (u8 *)cmds->msg.tx_buf;
+     for (j = 0; j < cmds->msg.tx_len; j++) {
+       buf_count += snprintf(buffer + buf_count, buf_size - buf_count, " %02X",
+@@ -1857,7 +1837,7 @@
+   } else if (ctl->tx_state == MI_DSI_CMD_HS_STATE) {
+     cmd_sets.state = DSI_CMD_SET_STATE_HS;
+   } else {
+-    DISP_ERROR("[%s] command state unrecognized-%s\n", panel->type,
++    DISP_ERROR("[%s] command state unrecognized-%u\n", panel->type,
+                cmd_sets.state);
+     goto exit_free1;
+   }
+@@ -2125,11 +2105,11 @@
+     tmp = (update_val[i * 2] << 8) | update_val[i * 2 + 1];
+ 
+     if (type == N3_LHBMGREEN500NITS) {
+-      DISP_DEBUG("G500 gamma update tmp[%d] * 1000 / %d\n", tmp,
++      DISP_DEBUG("G500 gamma update tmp[%llu] * 1000 / %d\n", tmp,
+                  g500_dev[dev_index]);
+       tmp = tmp * 1000 / g500_dev[dev_index];
+     } else if (type == N3_LHBM1000NITS) {
+-      DISP_DEBUG("W1000 gamma update tmp[%d] * 100 / %d\n", tmp,
++      DISP_DEBUG("W1000 gamma update tmp[%llu] * 100 / %d\n", tmp,
+                  w1000_dev[dev_index]);
+       tmp = tmp * 1000 / w1000_dev[dev_index];
+     }
+@@ -3715,7 +3695,7 @@
+     tmp = (update_val[i * 2] << 8) | update_val[i * 2 + 1];
+ 
+     if (type == N9_LHBM1000NITS) {
+-      DISP_DEBUG("W1000 gamma update tmp[%d] * %d /100\n", tmp,
++      DISP_DEBUG("W1000 gamma update tmp[%llu] * %d /100\n", tmp,
+                  w1000_dev[dev_index]);
+       tmp = tmp * w1000_dev[dev_index] / 100;
+     }
+@@ -5174,12 +5154,12 @@
+   }
+ 
+   count =
+-      snprintf(buf, size, "%040s: feature vaule\n", "feature name[feature id]");
++      snprintf(buf, size, "%40s: feature vaule\n", "feature name[feature id]");
+ 
+   mutex_lock(&panel->panel_lock);
+   mi_cfg = &panel->mi_cfg;
+   for (i = DISP_FEATURE_DIMMING; i < DISP_FEATURE_MAX; i++) {
+-    count += snprintf(buf + count, size - count, "%036s[%02d]: %d\n",
++    count += snprintf(buf + count, size - count, "%36s[%02d]: %d\n",
+                       get_disp_feature_id_name(i), i, mi_cfg->feature_val[i]);
+   }
+   mutex_unlock(&panel->panel_lock);
+--- a/soc-repo/vendor/f6display/msm/mi_disp/mi_sde_connector.c
++++ b/soc-repo/vendor/f6display/msm/mi_disp/mi_sde_connector.c
+@@ -6,6 +6,7 @@
+ 
+ #define pr_fmt(fmt) "mi_sde_connector:[%s:%d] " fmt, __func__, __LINE__
+ 
++#include <linux/vmalloc.h>
+ #include "dsi_display.h"
+ #include "dsi_panel.h"
+ #include "msm_drv.h"
+--- a/soc-repo/vendor/f6display/msm/mi_disp/mi_sde_encoder.c
++++ b/soc-repo/vendor/f6display/msm/mi_disp/mi_sde_encoder.c
+@@ -114,7 +114,7 @@
+   /* Multiplying with 1000 to get fps in floating point */
+   calc_vsync->measured_fps_x1000 =
+       (u32)((NSEC_PER_SEC * 1000) / calc_vsync->measured_vsync_period_ns);
+-  DISP_INFO("[hw_vsync_info]fps: %d.%d, vsync_period_ns:%lld,"
++  DISP_INFO("[hw_vsync_info]fps: %llu.%llu, vsync_period_ns:%lld,"
+             " panel_mode:%s, panel_type:%s, average of %d statistics\n",
+             calc_vsync->measured_fps_x1000 / 1000,
+             calc_vsync->measured_fps_x1000 % 1000,
+@@ -124,7 +124,7 @@
+             display->panel->type, valid_count ? valid_count : count);
+ 
+   return scnprintf(buf, size,
+-                   "fps: %d.%d vsync_period_ns:%lld"
++                   "fps: %llu.%llu vsync_period_ns:%lld"
+                    " panel_mode:%s panel_type:%s\n",
+                    calc_vsync->measured_fps_x1000 / 1000,
+                    calc_vsync->measured_fps_x1000 % 1000,
+--- a/soc-repo/vendor/f6display/msm/msm_atomic.c
++++ b/soc-repo/vendor/f6display/msm/msm_atomic.c
+@@ -242,7 +242,11 @@
+ 		 * it away), so we won't call disable hooks twice.
+ 		 */
+ 		bridge = drm_bridge_chain_get_first_bridge(encoder);
++#if (KERNEL_VERSION(6, 3, 0) <= LINUX_VERSION_CODE)
++		drm_atomic_bridge_chain_disable(bridge, old_state);
++#else
+ 		drm_bridge_chain_disable(bridge);
++#endif
+ 
+ 		/* Right function depends upon target state. */
+ 		if (connector->state->crtc && funcs->prepare)
+@@ -252,7 +256,11 @@
+ 		else
+ 			funcs->dpms(encoder, DRM_MODE_DPMS_OFF);
+ 
++#if (KERNEL_VERSION(6, 3, 0) <= LINUX_VERSION_CODE)
++		drm_atomic_bridge_chain_post_disable(bridge, old_state);
++#else
+ 		drm_bridge_chain_post_disable(bridge);
++#endif
+ 	}
+ 
+ 	for_each_old_crtc_in_state(old_state, crtc, old_crtc_state, i) {
+@@ -488,7 +496,11 @@
+ 		 * it away), so we won't call enable hooks twice.
+ 		 */
+ 		bridge = drm_bridge_chain_get_first_bridge(encoder);
++#if (KERNEL_VERSION(6, 3, 0) <= LINUX_VERSION_CODE)
++		drm_atomic_bridge_chain_pre_enable(bridge, old_state);
++#else
+ 		drm_bridge_chain_pre_enable(bridge);
++#endif
+ 		++bridge_enable_count;
+ 
+ 		if (funcs->enable)
+@@ -533,7 +545,11 @@
+ 				 encoder->base.id, encoder->name);
+ 
+ 		bridge = drm_bridge_chain_get_first_bridge(encoder);
++#if (KERNEL_VERSION(6, 3, 0) <= LINUX_VERSION_CODE)
++		drm_atomic_bridge_chain_enable(bridge, old_state);
++#else
+ 		drm_bridge_chain_enable(bridge);
++#endif
+ 	}
+ 	SDE_ATRACE_END("msm_enable");
+ }
+--- a/soc-repo/vendor/f6display/msm/msm_drv.c
++++ b/soc-repo/vendor/f6display/msm/msm_drv.c
+@@ -39,6 +39,7 @@
+  */
+ 
+ #include <linux/of_address.h>
++#include <linux/of_platform.h>
+ #include <linux/kthread.h>
+ #include <uapi/linux/sched/types.h>
+ #include <drm/drm_of.h>
+@@ -91,8 +92,15 @@
+ 			(ktime_compare_safe(exp_ktime, cur_ktime) > 0));\
+ 	} while (0)
+ 
++#if (KERNEL_VERSION(6, 8, 0) <= LINUX_VERSION_CODE)
++#ifndef DRM_UNLOCKED
++#define DRM_UNLOCKED 0
++#endif
++#endif
++
+ static DEFINE_MUTEX(msm_release_lock);
+ 
++#if (KERNEL_VERSION(6, 12, 0) > LINUX_VERSION_CODE)
+ static void msm_fb_output_poll_changed(struct drm_device *dev)
+ {
+ 	struct msm_drm_private *priv = NULL;
+@@ -107,6 +115,7 @@
+ 	if (priv->fbdev)
+ 		drm_fb_helper_hotplug_event(priv->fbdev);
+ }
++#endif /* KERNEL_VERSION(6, 12, 0) > LINUX_VERSION_CODE */
+ 
+ static void msm_drm_display_thread_priority_worker(struct kthread_work *work)
+ {
+@@ -157,7 +166,9 @@
+ 
+ static const struct drm_mode_config_funcs mode_config_funcs = {
+ 	.fb_create = msm_framebuffer_create,
++#if (KERNEL_VERSION(6, 12, 0) > LINUX_VERSION_CODE)
+ 	.output_poll_changed = msm_fb_output_poll_changed,
++#endif
+ 	.atomic_check = msm_atomic_check,
+ 	.atomic_commit = msm_atomic_commit,
+ 	.atomic_state_alloc = msm_atomic_state_alloc,
+@@ -512,7 +523,8 @@
+ 	if (fbdev && priv->fbdev)
+ 		msm_fbdev_free(ddev);
+ #endif /* CONFIG_DRM_FBDEV_EMULATION */
+-	drm_atomic_helper_shutdown(ddev);
++	if (priv->registered)
++		drm_atomic_helper_shutdown(ddev);
+ #if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0))
+ 	msm_irq_uninstall(ddev);
+ #else
+@@ -1108,6 +1120,8 @@
+ 		kms->funcs->preclose(kms, file);
+ }
+ 
++static void msm_lastclose(struct drm_device *dev);
++
+ static void msm_postclose(struct drm_device *dev, struct drm_file *file)
+ {
+ 	struct msm_drm_private *priv = dev->dev_private;
+@@ -1133,6 +1147,10 @@
+ 	mutex_unlock(&ctx->power_lock);
+ 
+ 	context_close(ctx);
++#if (KERNEL_VERSION(6, 12, 0) <= LINUX_VERSION_CODE)
++	if (atomic_read(&dev->open_count) == 1)
++		msm_lastclose(dev);
++#endif
+ }
+ 
+ static void msm_lastclose(struct drm_device *dev)
+@@ -1809,7 +1827,12 @@
+ 	.compat_ioctl       = drm_compat_ioctl,
+ 	.poll               = drm_poll,
+ 	.read               = drm_read,
++#if (KERNEL_VERSION(6, 10, 0) <= LINUX_VERSION_CODE)
++	.fop_flags          = FOP_UNSIGNED_OFFSET,
++#endif
++#if (KERNEL_VERSION(6, 12, 0) > LINUX_VERSION_CODE)
+ 	.llseek             = no_llseek,
++#endif
+ 	.mmap               = msm_gem_mmap,
+ };
+ 
+@@ -1820,7 +1843,9 @@
+ 				DRIVER_MODESET,
+ 	.open               = msm_open,
+ 	.postclose          = msm_postclose,
++#if (KERNEL_VERSION(6, 12, 0) > LINUX_VERSION_CODE)
+ 	.lastclose          = msm_lastclose,
++#endif
+ #if (LINUX_VERSION_CODE < KERNEL_VERSION(5, 15, 0))
+ 	.irq_handler        = msm_irq,
+ 	.irq_preinstall     = msm_irq_preinstall,
+@@ -1841,7 +1866,9 @@
+ 	.prime_fd_to_handle = drm_gem_prime_fd_to_handle,
+ 	.gem_prime_import   = msm_gem_prime_import,
+ 	.gem_prime_import_sg_table = msm_gem_prime_import_sg_table,
++#if (KERNEL_VERSION(6, 6, 0) > LINUX_VERSION_CODE)
+ 	.gem_prime_mmap     = msm_gem_prime_mmap,
++#endif
+ 	.ioctls             = msm_ioctls,
+ 	.num_ioctls         = ARRAY_SIZE(msm_ioctls),
+ 	.fops               = &fops,
+@@ -2354,12 +2381,12 @@
+ 	return component_master_add_with_match(&pdev->dev, &msm_drm_ops, match);
+ }
+ 
+-static int msm_pdev_remove(struct platform_device *pdev)
++static void msm_pdev_remove(struct platform_device *pdev)
+ {
+ 	component_master_del(&pdev->dev, &msm_drm_ops);
+ 	of_platform_depopulate(&pdev->dev);
+ 
+-	return 0;
++	return;
+ }
+ 
+ static void msm_pdev_shutdown(struct platform_device *pdev)
+--- a/soc-repo/vendor/f6display/msm/msm_gem.c
++++ b/soc-repo/vendor/f6display/msm/msm_gem.c
+@@ -20,6 +20,7 @@
+ #include <linux/qcom-dma-mapping.h>
+ #include <linux/spinlock.h>
+ #include <linux/shmem_fs.h>
++#include <linux/vmalloc.h>
+ #include <linux/dma-buf.h>
+ #include <linux/pfn_t.h>
+ #include <linux/version.h>
+@@ -354,7 +355,7 @@
+ 	struct sg_table *sgt;
+ 
+ 	if (!msm_obj->sgt) {
+-		sgt = dma_buf_map_attachment(obj->import_attach,
++		sgt = dma_buf_map_attachment_unlocked(obj->import_attach,
+ 						DMA_BIDIRECTIONAL);
+ 		if (IS_ERR_OR_NULL(sgt)) {
+ 			DRM_ERROR("dma_buf_map_attachment failure, err=%ld\n",
+@@ -477,7 +478,7 @@
+ 					 msm_obj->obj_dirty);
+ 
+ 			if (msm_obj->sgt)
+-				dma_buf_unmap_attachment(obj->import_attach,
++				dma_buf_unmap_attachment_unlocked(obj->import_attach,
+ 					msm_obj->sgt, DMA_BIDIRECTIONAL);
+ 			dma_buf_detach(dmabuf, obj->import_attach);
+ 
+@@ -741,7 +742,7 @@
+ 			}
+ 
+ #if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0))
+-			ret = dma_buf_vmap(obj->import_attach->dmabuf, &map);
++			ret = dma_buf_vmap_unlocked(obj->import_attach->dmabuf, &map);
+ 			if (ret)
+ 				goto fail;
+ 			msm_obj->vaddr = map.vaddr;
+@@ -820,7 +821,7 @@
+ 
+ 	if (obj->import_attach) {
+ #if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0))
+-		dma_buf_vunmap(obj->import_attach->dmabuf, &map);
++		dma_buf_vunmap_unlocked(obj->import_attach->dmabuf, &map);
+ #else
+ 		dma_buf_vunmap(obj->import_attach->dmabuf, msm_obj->vaddr);
+ #endif
+@@ -903,7 +904,7 @@
+ 	if (obj->import_attach) {
+ 		if (msm_obj->vaddr)
+ #if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0))
+-			dma_buf_vunmap(obj->import_attach->dmabuf, &map);
++			dma_buf_vunmap_unlocked(obj->import_attach->dmabuf, &map);
+ #else
+ 			dma_buf_vunmap(obj->import_attach->dmabuf, msm_obj->vaddr);
+ #endif
+@@ -1169,7 +1170,7 @@
+ 	 * dma_buf_map_attachment will call dma_map_sg for ion buffer
+ 	 * mapping, and iova will get mapped when the function returns.
+ 	 */
+-	sgt = dma_buf_map_attachment(attach, DMA_BIDIRECTIONAL);
++	sgt = dma_buf_map_attachment_unlocked(attach, DMA_BIDIRECTIONAL);
+ 	if (IS_ERR(sgt)) {
+ 		ret = PTR_ERR(sgt);
+ 		DRM_ERROR("dma_buf_map_attachment failure, err=%d\n",
+--- a/soc-repo/vendor/f6display/msm/msm_gem_prime.c
++++ b/soc-repo/vendor/f6display/msm/msm_gem_prime.c
+@@ -236,7 +236,7 @@
+ 	 * after the SID switch scm_call and will be handled during msm_gem_get_dma_addr
+ 	 */
+ 	if (!is_vmid_tvm && !is_vmid_cam_preview && !is_vmid_sec_display) {
+-		sgt = dma_buf_map_attachment(attach, DMA_BIDIRECTIONAL);
++		sgt = dma_buf_map_attachment_unlocked(attach, DMA_BIDIRECTIONAL);
+ 		if (IS_ERR(sgt)) {
+ 			ret = PTR_ERR(sgt);
+ 			DRM_ERROR("dma_buf_map_attachment failure, err=%d\n", ret);
+@@ -264,7 +264,7 @@
+ 
+ fail_unmap:
+ 	if (sgt)
+-		dma_buf_unmap_attachment(attach, sgt, DMA_BIDIRECTIONAL);
++		dma_buf_unmap_attachment_unlocked(attach, sgt, DMA_BIDIRECTIONAL);
+ fail_detach:
+ 	dma_buf_detach(dma_buf, attach);
+ fail_put:
+--- a/soc-repo/vendor/f6display/msm/msm_smmu.c
++++ b/soc-repo/vendor/f6display/msm/msm_smmu.c
+@@ -1,3 +1,4 @@
++#include <linux/version.h>
+ /*
+  * Copyright (c) 2021-2023 Qualcomm Innovation Center, Inc. All rights reserved.
+  * Copyright (c) 2015-2021, The Linux Foundation. All rights reserved.
+@@ -193,7 +194,7 @@
+ 		return -ENODEV;
+ 
+ 	ret = iommu_map(client->domain, iova, dest_address,
+-			size, prot);
++			size, prot, GFP_ATOMIC);
+ 	if (ret)
+ 		pr_err("smmu map failed\n");
+ 
+@@ -209,7 +210,7 @@
+ 
+ 	if (sgt && sgt->sgl) {
+ 		ret = iommu_map_sg(client->domain, iova, sgt->sgl,
+-				sgt->orig_nents, prot);
++				sgt->orig_nents, prot, GFP_ATOMIC);
+ 		WARN_ON((int)ret < 0);
+ 		DRM_DEBUG("%pad/0x%x/0x%x/\n", &sgt->sgl->dma_address,
+ 				sgt->sgl->dma_length, prot);
+@@ -569,7 +570,7 @@
+ 	return ret;
+ }
+ 
+-static int msm_smmu_remove(struct platform_device *pdev)
++static void msm_smmu_remove(struct platform_device *pdev)
+ {
+ 	struct msm_smmu_client *client;
+ 	struct msm_smmu_client *curr, *next;
+@@ -586,7 +587,7 @@
+ 	}
+ 	mutex_unlock(&smmu_list_lock);
+ 
+-	return 0;
++	return;
+ }
+ 
+ static struct platform_driver msm_smmu_driver = {
+--- a/soc-repo/vendor/f6display/msm/sde/sde_color_processing.c
++++ b/soc-repo/vendor/f6display/msm/sde/sde_color_processing.c
+@@ -6,6 +6,7 @@
+ 
+ #define pr_fmt(fmt)	"[drm:%s:%d] " fmt, __func__, __LINE__
+ 
++#include <linux/vmalloc.h>
+ #include <linux/dma-buf.h>
+ #include <linux/string.h>
+ #include <drm/msm_drm_pp.h>
+@@ -1332,7 +1333,7 @@
+ 	if (!cstate->cp_range_payload[prop_node->feature].addr ||
+ 		cstate->cp_range_payload[prop_node->feature].len
+ 		!= blob_ptr->length) {
+-		DRM_ERROR("invalid addr %pK exp len %d act %d feature is %d\n",
++		DRM_ERROR("invalid addr %lluK exp len %zu act %d feature is %d\n",
+ 			cstate->cp_range_payload[prop_node->feature].addr,
+ 			blob_ptr->length,
+ 			cstate->cp_range_payload[prop_node->feature].len,
+@@ -2714,7 +2715,7 @@
+ 
+ 	if (cstate->cp_prop_cnt >= ARRAY_SIZE(cstate->cp_dirty_list) ||
+ 	    prop_node->feature >= SDE_CP_CRTC_MAX_FEATURES) {
+-		DRM_ERROR("invalid cnt %d exp %d feature %d\n",
++		DRM_ERROR("invalid cnt %d exp %lu feature %d\n",
+ 		    cstate->cp_prop_cnt, ARRAY_SIZE(cstate->cp_dirty_list),
+ 		    prop_node->feature);
+ 		return -EINVAL;
+--- a/soc-repo/vendor/f6display/msm/sde/sde_connector.c
++++ b/soc-repo/vendor/f6display/msm/sde/sde_connector.c
+@@ -5,6 +5,7 @@
+  */
+ 
+ #define pr_fmt(fmt)	"[drm:%s:%d] " fmt, __func__, __LINE__
++#include <linux/vmalloc.h>
+ #include "msm_drv.h"
+ #include "sde_dbg.h"
+ 
+@@ -1897,7 +1898,7 @@
+ 
+ 	rc = c_conn->ops.update_transfer_time(c_conn->display, val);
+ 	if (rc)
+-		SDE_ERROR_CONN(c_conn, "updating transfer time failed, val: %u, rc %d\n", val, rc);
++		SDE_ERROR_CONN(c_conn, "updating transfer time failed, val: %llu, rc %d\n", val, rc);
+ 
+ 	return rc;
+ }
+--- a/soc-repo/vendor/f6display/msm/sde/sde_core_perf.c
++++ b/soc-repo/vendor/f6display/msm/sde/sde_core_perf.c
+@@ -1335,7 +1335,7 @@
+ 	ret = sde_power_mmrm_set_clk_limit(clk,
+ 		perf->phandle, requested_clk);
+ 	if (ret)
+-		SDE_ERROR("Failed to set %s clock rate %llu\n",
++		SDE_ERROR("Failed to set %s clock rate %lu\n",
+ 			clk->clk_name, requested_clk);
+ 
+ exit:
+@@ -1356,7 +1356,7 @@
+ 		return 0;	/* the end */
+ 
+ 	len = snprintf(buf, sizeof(buf),
+-			"mmrm clk_limit:%lu clk:%s\n",
++			"mmrm clk_limit:%llu clk:%s\n",
+ 			sde_power_mmrm_get_requested_clk(perf->phandle,
+ 			perf->clk_name), perf->clk_name);
+ 	if (len < 0 || len >= sizeof(buf))
+--- a/soc-repo/vendor/f6display/msm/sde/sde_crtc.c
++++ b/soc-repo/vendor/f6display/msm/sde/sde_crtc.c
+@@ -18,6 +18,7 @@
+  */
+ 
+ #define pr_fmt(fmt)	"[drm:%s:%d] " fmt, __func__, __LINE__
++#include <linux/vmalloc.h>
+ #include <linux/sort.h>
+ #include <linux/debugfs.h>
+ #include <linux/ktime.h>
+@@ -28,7 +29,7 @@
+ #include <drm/drm_flip_work.h>
+ #include <soc/qcom/of_common.h>
+ #include <linux/version.h>
+-#include <linux/soc/qcom/qcom_sync_file.h>
++#include <qcom_sync_file.h>
+ #include <linux/file.h>
+ 
+ #include "sde_kms.h"
+@@ -605,7 +606,7 @@
+ 
+ 	SDE_EVT32(DRMID(crtc), type, len, *data,
+ 			((uint64_t)payload) >> 32, ((uint64_t)payload) & 0xFFFFFFFF);
+-	SDE_DEBUG("crtc:%d event(%lu) ptr(%pK) value(%lu) notified\n",
++	SDE_DEBUG("crtc:%d event(%u) ptr(%pK) value(%u) notified\n",
+ 			DRMID(crtc), type, payload, *data);
+ }
+ 
+@@ -5101,7 +5102,7 @@
+ 	mode_clock_hz = mult_frac(crtc->mode.htotal * crtc->mode.vtotal * updated_fps,
+ 				inf_factor, 100);
+ 	mode_clock_hz = div_u64(mode_clock_hz, lm_count);
+-	SDE_DEBUG("[%s] h=%d v=%d fps=%d lm=%d mode_clk=%u inf_factor=%u\n",
++	SDE_DEBUG("[%s] h=%d v=%d fps=%llu lm=%d mode_clk=%llu inf_factor=%u\n",
+ 			crtc->mode.name, crtc->mode.htotal, crtc->mode.vtotal,
+ 			updated_fps, lm_count, mode_clock_hz, inf_factor);
+ 
+@@ -5277,7 +5278,7 @@
+ 	/* notify user space the reduced clk rate */
+ 	sde_crtc_event_notify(crtc, DRM_EVENT_MMRM_CB, &requested_clk, sizeof(unsigned long));
+ 
+-	SDE_DEBUG("crtc[%d]: MMRM cb notified clk:%d\n",
++	SDE_DEBUG("crtc[%d]: MMRM cb notified clk:%lu\n",
+ 		crtc->base.id, requested_clk);
+ }
+ 
+--- a/soc-repo/vendor/f6display/msm/sde/sde_encoder.c
++++ b/soc-repo/vendor/f6display/msm/sde/sde_encoder.c
+@@ -6325,28 +6325,62 @@
+ uint32_t sde_encoder_get_clones(struct drm_encoder *drm_enc)
+ {
+ 	struct drm_encoder *curr;
++	struct msm_drm_private *priv;
++	struct sde_kms *sde_kms = NULL;
+ 	int type = drm_enc->encoder_type;
+ 	uint32_t clone_mask = drm_encoder_mask(drm_enc);
++	bool allow_multi_wb = false;
++
++	if (drm_enc->dev && drm_enc->dev->dev_private) {
++		priv = drm_enc->dev->dev_private;
++		if (priv->kms) {
++			sde_kms = to_sde_kms(priv->kms);
++			if (sde_kms && sde_kms->catalog &&
++					sde_kms->catalog->max_cwb > 1)
++				allow_multi_wb = true;
++		}
++	}
+ 
+ 	/*
+-	 * Set writeback as possible clones of real-time DSI encoders and vice
+-	 * versa
+-	 *
+-	 * Writeback encoders can't be clones of each other and DSI
+-	 * encoders can't be clones of each other.
+-	 *
+-	 * TODO: Add DP encoders as valid possible clones for writeback encoders
+-	 * (and vice versa) once concurrent writeback has been validated for DP
++	 * Set writeback as possible clones of real-time encoders and vice versa.
++	 * When the hardware catalog supports >1 concurrent writeback (e.g.
++	 * SM8650/pineapple max_cwb == 2), writeback encoders must also be marked
++	 * as mutually cloneable so drm_atomic_check_valid_clones() succeeds on
++	 * vanilla GKI 2.0 without patching kernel/common.
+ 	 */
+ 	drm_for_each_encoder(curr, drm_enc->dev) {
+ 		if ((type == DRM_MODE_ENCODER_VIRTUAL &&
+ 				curr->encoder_type != DRM_MODE_ENCODER_VIRTUAL) ||
+ 				(type != DRM_MODE_ENCODER_VIRTUAL &&
++				curr->encoder_type == DRM_MODE_ENCODER_VIRTUAL) ||
++				(allow_multi_wb &&
++				type == DRM_MODE_ENCODER_VIRTUAL &&
+ 				curr->encoder_type == DRM_MODE_ENCODER_VIRTUAL))
+ 			clone_mask |= drm_encoder_mask(curr);
+ 	}
+ 
+ 	return clone_mask;
++}
++
++/**
++ * sde_encoder_update_possible_clones - Symmetrically update possible_clones
++ * for every registered DRM encoder so both drm_mode_config_validate() and
++ * drm_atomic_check_valid_clones() hold on pure GKI 2.0 kernels.
++ */
++void sde_encoder_update_possible_clones(struct drm_device *dev,
++		struct sde_mdss_cfg *catalog)
++{
++	struct drm_encoder *enc;
++
++	if (!dev)
++		return;
++
++	drm_for_each_encoder(enc, dev) {
++		if (catalog && catalog->max_cwb > 0)
++			enc->possible_clones = sde_encoder_get_clones(enc);
++		else
++			enc->possible_clones = drm_encoder_mask(enc);
++	}
+ }
+ 
+ static int sde_encoder_virt_add_phys_enc_wb(struct sde_encoder_virt *sde_enc,
+@@ -6571,6 +6605,11 @@
+ 		atomic_set(&sde_enc->frame_done_cnt[i], 0);
+ 	drm_enc = &sde_enc->base;
+ 	drm_encoder_init(dev, drm_enc, &sde_encoder_funcs, drm_enc_mode, NULL);
++	if (dev->dev_private) {
++		struct msm_drm_private *enc_priv = dev->dev_private;
++		if (enc_priv->kms)
++			sde_encoder_update_possible_clones(dev, to_sde_kms(enc_priv->kms)->catalog);
++	}
+ 	drm_encoder_helper_add(drm_enc, &sde_encoder_helper_funcs);
+ 
+ 	for (i = 0; i < sde_enc->num_phys_encs; i++) {
+--- a/soc-repo/vendor/f6display/msm/sde/sde_encoder.h
++++ b/soc-repo/vendor/f6display/msm/sde/sde_encoder.h
+@@ -488,6 +488,8 @@
+ bool sde_encoder_check_curr_mode(struct drm_encoder *drm_enc, u32 mode);
+ 
+ uint32_t sde_encoder_get_clones(struct drm_encoder *drm_enc);
++void sde_encoder_update_possible_clones(struct drm_device *dev,
++		struct sde_mdss_cfg *catalog);
+ 
+ /**
+  * sde_encoder_init - initialize virtual encoder object
+--- a/soc-repo/vendor/f6display/msm/sde/sde_encoder_phys_cmd.c
++++ b/soc-repo/vendor/f6display/msm/sde/sde_encoder_phys_cmd.c
+@@ -283,7 +283,7 @@
+ 			mode->vtotal, panel_scan_line, qsync_timeout_lines, latency_margin_lines,
+ 			restored_rd_ptr_lines, info[0].rd_ptr_line_count - mode->vdisplay,
+ 			ktime_to_us(time_into_frame_ns));
+-	SDE_DEBUG_CMDENC(cmd_enc, "scan_line:%u rest_rd_ptr:%u rd_ptr:%u frame_ns:%u\n",
++	SDE_DEBUG_CMDENC(cmd_enc, "scan_line:%u rest_rd_ptr:%u rd_ptr:%u frame_ns:%lld\n",
+ 			panel_scan_line, restored_rd_ptr_lines,
+ 			info[0].rd_ptr_line_count - mode->vdisplay,
+ 			ktime_to_us(time_into_frame_ns));
+--- a/soc-repo/vendor/f6display/msm/sde/sde_encoder_phys_wb.c
++++ b/soc-repo/vendor/f6display/msm/sde/sde_encoder_phys_wb.c
+@@ -1180,7 +1180,7 @@
+ 
+ 	fmt = sde_get_sde_format_ext(fb->format->format, fb->modifier);
+ 	if (!fmt) {
+-		SDE_ERROR("[enc:%d wb:%d] invalid output pixel format:0x%x mod:0x%x\n",
++		SDE_ERROR("[enc:%d wb:%d] invalid output pixel format:0x%x mod:0x%llx\n",
+ 				DRMID(phys_enc->parent), WBID(wb_enc),
+ 				fb->format->format, fb->modifier);
+ 		return -EINVAL;
+@@ -1192,7 +1192,7 @@
+ 
+ 	ret = sde_format_validate_fmt(&sde_kms->base, fmt, format_list);
+ 	if (ret) {
+-		SDE_ERROR("[enc:%d wb:%d] unsupported format for wb rotate:%d fmt:0x%x mod:0x%x\n",
++		SDE_ERROR("[enc:%d wb:%d] unsupported format for wb rotate:%d fmt:0x%x mod:0x%llx\n",
+ 				DRMID(phys_enc->parent), WBID(wb_enc), rotation_type,
+ 				fb->format->format, fb->modifier);
+ 		return ret;
+@@ -1282,7 +1282,7 @@
+ 
+ 	fmt = sde_get_sde_format_ext(fb->format->format, fb->modifier);
+ 	if (!fmt) {
+-		SDE_ERROR("[enc:%d wb:%d] invalid output pixel format:0x%x mod:0x%x\n",
++		SDE_ERROR("[enc:%d wb:%d] invalid output pixel format:0x%x mod:0x%llx\n",
+ 				DRMID(phys_enc->parent), WBID(wb_enc),
+ 				fb->format->format, fb->modifier);
+ 		return -EINVAL;
+@@ -1295,7 +1295,7 @@
+ 
+         rc = _sde_encoder_phys_wb_validate_output_fmt(phys_enc, fb, rotation_type);
+ 	if (rc) {
+-		SDE_ERROR("[enc:%d wb:%d] output fmt failed fb:%u fmt:0x%x mod:0x%x rot:%d",
++		SDE_ERROR("[enc:%d wb:%d] output fmt failed fb:%u fmt:0x%x mod:0x%llx rot:%d",
+ 				 DRMID(phys_enc->parent), WBID(wb_enc), fb->base.id,
+ 				 fb->format->format, fb->modifier, rotation_type);
+ 		return rc;
+--- a/soc-repo/vendor/f6display/msm/sde/sde_fence.c
++++ b/soc-repo/vendor/f6display/msm/sde/sde_fence.c
+@@ -617,7 +617,7 @@
+ 		/* avoid updating txq more than once and avoid repeating the same fence twice */
+ 		txq_updated = fc->txq_updated_fence = true;
+ 
+-		SDE_DEBUG("update txq fence:0x%pK ctx:%llu seqno:%llu f:0x%llx ctl:%d vid:%d\n",
++		SDE_DEBUG("update txq fence:0x%pK ctx:%llu seqno:%llu f:0x%lx ctl:%d vid:%d\n",
+ 			fence, fence->context, fence->seqno, fence->flags, ctl_id, vid_mode);
+ 
+ 		/* We will update TxQ one time per frame */
+@@ -763,7 +763,7 @@
+ 		fence->ops->timeline_value_str(fence, timeline_str, TIMELINE_VAL_LENGTH);
+ 
+ 	SDE_ERROR(
+-		"fence drv name:%s timeline name:%s seqno:0x%llx timeline:%s signaled:0x%x status:%d flags:0x%x\n",
++		"fence drv name:%s timeline name:%s seqno:0x%llx timeline:%s signaled:0x%x status:%d flags:0x%lx\n",
+ 		fence->ops->get_driver_name(fence),
+ 		fence->ops->get_timeline_name(fence),
+ 		fence->seqno, timeline_str,
+@@ -1022,7 +1022,7 @@
+ 		return ERR_PTR(-ENOMEM);
+ 	}
+ 
+-	strlcpy(ctx->name, name, ARRAY_SIZE(ctx->name));
++	strscpy(ctx->name, name, ARRAY_SIZE(ctx->name));
+ 	ctx->drm_id = drm_id;
+ 	kref_init(&ctx->kref);
+ 	ctx->context = dma_fence_context_alloc(1);
+--- a/soc-repo/vendor/f6display/msm/sde/sde_fence.h
++++ b/soc-repo/vendor/f6display/msm/sde/sde_fence.h
+@@ -10,7 +10,7 @@
+ #include <linux/kernel.h>
+ #include <linux/errno.h>
+ #include <linux/mutex.h>
+-#include <linux/soc/qcom/msm_hw_fence.h>
++#include <msm_hw_fence.h>
+ 
+ #ifndef CHAR_BIT
+ #define CHAR_BIT 8 /* define this if limits.h not available */
+--- a/soc-repo/vendor/f6display/msm/sde/sde_hw_color_proc_v4.c
++++ b/soc-repo/vendor/f6display/msm/sde/sde_hw_color_proc_v4.c
+@@ -629,7 +629,7 @@
+ 	fp16_gc = (struct drm_msm_fp16_gc *)(hw_cfg->payload);
+ 	if (fp16_gc && (hw_cfg->len != sizeof(struct drm_msm_fp16_gc) ||
+ 			fp16_gc->mode == FP16_GC_MODE_INVALID)) {
+-		DRM_ERROR("invalid hw_cfg payload\tpipe: %d\tindex: %d\tlen: %d\tmode: %d",
++		DRM_ERROR("invalid hw_cfg payload\tpipe: %d\tindex: %d\tlen: %u\tmode: %llu",
+ 				ctx->idx, index, hw_cfg->len, fp16_gc->mode);
+ 		return;
+ 	}
+--- a/soc-repo/vendor/f6display/msm/sde/sde_hw_rc.c
++++ b/soc-repo/vendor/f6display/msm/sde/sde_hw_rc.c
+@@ -75,7 +75,7 @@
+ 	if (!r1_enable && r2_enable)
+ 		ystart = rc_roi->y;
+ 
+-	SDE_DEBUG("idx:%d w:%d h:%d flags:%x, R1:%d, R2:%d, PU R1:%d, PU R2:%d, Y_START:%d\n",
++	SDE_DEBUG("idx:%d w:%llu h:%llu flags:%llx, R1:%d, R2:%d, PU R1:%d, PU R2:%d, Y_START:%d\n",
+ 			RC_IDX(hw_dspp), mask_w, mask_h, flags, r1_valid, r2_valid, pu_in_r1,
+ 			pu_in_r2, ystart);
+ 	SDE_EVT32(RC_IDX(hw_dspp), mask_w, mask_h, flags, r1_valid, r2_valid, pu_in_r1, pu_in_r2,
+@@ -563,7 +563,7 @@
+ 	panel_h = hw_cfg->panel_height;
+ 
+ 	if ((panel_w != mask_w || panel_h != mask_h)) {
+-		SDE_ERROR("RC-%d mask: w %d h %d panel: w %d h %d mismatch\n",
++		SDE_ERROR("RC-%d mask: w %llu h %llu panel: w %llu h %llu mismatch\n",
+ 				RC_IDX(hw_dspp), mask_w, mask_h, panel_w, panel_h);
+ 		SDE_EVT32(1);
+ 		_sde_hw_rc_reg_write(hw_dspp, SDE_HW_RC_REG1, 0);
+--- a/soc-repo/vendor/f6display/msm/sde/sde_hw_reg_dma_v1_color_proc.c
++++ b/soc-repo/vendor/f6display/msm/sde/sde_hw_reg_dma_v1_color_proc.c
+@@ -4,6 +4,7 @@
+  * Copyright (c) 2017-2021, The Linux Foundation. All rights reserved.
+  */
+ 
++#include <linux/vmalloc.h>
+ #include <drm/msm_drm_pp.h>
+ #include "sde_reg_dma.h"
+ #include "sde_hw_reg_dma_v1_color_proc.h"
+@@ -355,7 +356,7 @@
+ 	if (!r1_enable && r2_enable)
+ 		ystart = rc_roi->y;
+ 
+-	SDE_DEBUG("idx:%d w:%d h:%d flags:%x, R1:%d, R2:%d, PU R1:%d, PU R2:%d, Y_START:%d\n",
++	SDE_DEBUG("idx:%d w:%llu h:%llu flags:%llx, R1:%d, R2:%d, PU R1:%d, PU R2:%d, Y_START:%d\n",
+ 		RC_IDX(hw_dspp), mask_w, mask_h, flags, r1_valid, r2_valid, pu_in_r1,
+ 		pu_in_r2, ystart);
+ 	SDE_EVT32(RC_IDX(hw_dspp), mask_w, mask_h, flags, r1_valid, r2_valid, pu_in_r1, pu_in_r2,
+@@ -1541,7 +1542,7 @@
+ 	panel_h = hw_cfg->panel_height;
+ 
+ 	if ((panel_w != mask_w || panel_h != mask_h)) {
+-		SDE_ERROR("RC-%d mask: w %d h %d panel: w %d h %d mismatch\n",
++		SDE_ERROR("RC-%d mask: w %llu h %llu panel: w %llu h %llu mismatch\n",
+ 				RC_IDX(ctx), mask_w, mask_h, panel_w, panel_h);
+ 		SDE_EVT32(1);
+ 		rc = _reg_dmav1_rc_write(ctx, SDE_HW_RC_REG1, 0, dma_ops, RC_MASK_CFG);
+--- a/soc-repo/vendor/f6display/msm/sde/sde_kms.c
++++ b/soc-repo/vendor/f6display/msm/sde/sde_kms.c
+@@ -59,7 +59,7 @@
+ #endif
+ #include "sde_fence.h"
+ 
+-#include <linux/qcom_scm.h>
++#include <linux/firmware/qcom/qcom_scm.h>
+ #include <linux/qcom-iommu-util.h>
+ #include "soc/qcom/secure_buffer.h"
+ #include <linux/qtee_shmbridge.h>
+@@ -2378,12 +2378,9 @@
+ 	}
+ 
+ 	/* All CRTCs are compatible with all encoders */
+-	for (i = 0; i < priv->num_encoders; i++) {
++	for (i = 0; i < priv->num_encoders; i++)
+ 		priv->encoders[i]->possible_crtcs = (1 << priv->num_crtcs) - 1;
+-		if (catalog->max_cwb > 0)
+-			priv->encoders[i]->possible_clones =
+-				sde_encoder_get_clones(priv->encoders[i]);
+-	}
++	sde_encoder_update_possible_clones(dev, catalog);
+ 
+ 	return 0;
+ fail:
+@@ -4901,7 +4898,7 @@
+ 			continue;
+ 
+ 		} else if (!mem->splash_buf_base || !mem->splash_buf_size) {
+-			SDE_ERROR("mem for disp %d invalid: add:%lx size:%lx\n",
++			SDE_ERROR("mem for disp %d invalid: add:%lx size:%x\n",
+ 					(i+1), mem->splash_buf_base,
+ 					mem->splash_buf_size);
+ 			continue;
+--- a/soc-repo/vendor/f6display/msm/sde/sde_plane.c
++++ b/soc-repo/vendor/f6display/msm/sde/sde_plane.c
+@@ -19,6 +19,7 @@
+ 
+ #define pr_fmt(fmt)	"[drm:%s:%d] " fmt, __func__, __LINE__
+ 
++#include <linux/vmalloc.h>
+ #include <linux/debugfs.h>
+ #include <linux/dma-buf.h>
+ #include <drm/sde_drm.h>
+@@ -1692,7 +1693,7 @@
+ 			!psde->pipe_sblk->in_rot_format_list ||
+ 			!(psde->features & BIT(SDE_SSPP_TRUE_INLINE_ROT))) {
+ 			SDE_ERROR_PLANE(psde,
+-			    "wrong config rt:%d/%d nrt:%d fmt:%d h:%d 0x%x\n",
++			    "wrong config rt:%d/%d nrt:%d fmt:%d h:%d 0x%llx\n",
+ 				!psde->pipe_sblk->in_rot_maxdwnscale_rt_num,
+ 				!psde->pipe_sblk->in_rot_maxdwnscale_rt_denom,
+ 				!psde->pipe_sblk->in_rot_maxdwnscale_nrt,
+@@ -2441,12 +2442,12 @@
+ 
+ 	if (pd_x && !_sde_plane_has_pre_downscale(psde)) {
+ 		SDE_ERROR_PLANE(psde,
+-			"hw does not support pre-downscale X: 0x%x\n",
++			"hw does not support pre-downscale X: 0x%llx\n",
+ 			psde->features);
+ 		ret = -EINVAL;
+ 	} else if (pd_y && !(psde->features & BIT(SDE_SSPP_PREDOWNSCALE_Y))) {
+ 		SDE_ERROR_PLANE(psde,
+-			"hw does not support pre-downscale Y: 0x%x\n",
++			"hw does not support pre-downscale Y: 0x%llx\n",
+ 			psde->features);
+ 		ret = -EINVAL;
+ 	} else if (!min_ratio_numer || !min_ratio_denom) {
+--- a/soc-repo/vendor/f6display/msm/sde/sde_rm.c
++++ b/soc-repo/vendor/f6display/msm/sde/sde_rm.c
+@@ -2278,7 +2278,7 @@
+ 					splash_display->pipe_info.bordercolor) {
+ 				splash_display->lm_ids[splash_display->lm_cnt++] =
+ 					iter_lm.blk->id;
+-				SDE_DEBUG("lm_cnt=%d lm_id %d pipe_cnt%d\n",
++				SDE_DEBUG("lm_cnt=%d lm_id %d pipe_cnt%zu\n",
+ 						splash_display->lm_cnt,
+ 						iter_lm.blk->id - LM_0,
+ 						pipes_per_lm);
+@@ -2483,7 +2483,7 @@
+ 
+ 	SDE_DEBUG("top_ctrl: 0x%llX num_h_tiles: %d\n", reqs->top_ctrl,
+ 			reqs->hw_res.display_num_of_h_tiles);
+-	SDE_DEBUG("num_lm: %d num_ctl: %d topology: %d split_display: %d mask: 0x%llX\n",
++	SDE_DEBUG("num_lm: %d num_ctl: %d topology: %d split_display: %d mask: 0x%X\n",
+ 			reqs->topology->num_lm, reqs->topology->num_ctl,
+ 			reqs->topology->top_name,
+ 			reqs->topology->needs_split_display, reqs->conn_lm_mask);
+--- a/soc-repo/vendor/f6display/msm/sde/sde_trace.h
++++ b/soc-repo/vendor/f6display/msm/sde/sde_trace.h
+@@ -10,6 +10,7 @@
+ #include <linux/stringify.h>
+ #include <linux/types.h>
+ #include <linux/tracepoint.h>
++#include <linux/version.h>
+ 
+ #undef TRACE_SYSTEM
+ #define TRACE_SYSTEM sde
+@@ -127,7 +128,11 @@
+ 	TP_fast_assign(
+ 			__entry->trace_type = trace_type;
+ 			__entry->pid = task ? task->tgid : 0;
++			#if (KERNEL_VERSION(6, 10, 0) <= LINUX_VERSION_CODE)
++			__assign_str(trace_name);
++#else
+ 			__assign_str(trace_name, name);
++#endif
+ 			__entry->value = value;
+ 	),
+ 	TP_printk("%c|%d|%s|%d", __entry->trace_type,
+@@ -161,7 +166,11 @@
+ 	),
+ 	TP_fast_assign(
+ 			__entry->pid = current->tgid;
++			#if (KERNEL_VERSION(6, 10, 0) <= LINUX_VERSION_CODE)
++			__assign_str(evtlog_tag);
++#else
+ 			__assign_str(evtlog_tag, tag);
++#endif
+ 			__entry->tag_id = tag_id;
+ 			if (cnt > SDE_TRACE_EVTLOG_SIZE)
+ 				cnt = SDE_TRACE_EVTLOG_SIZE;
+@@ -441,7 +450,7 @@
+ 			__entry->hw_fence_start_timestamp = hw_fence_start_timestamp;
+ 			__entry->hw_fence_end_timestamp = hw_fence_end_timestamp;),
+ 	TP_printk(
+-		"crtc:%d %s hw-fence start timestamp:%llu end timestamp:%llu",
++		"crtc:%d %s hw-fence start timestamp:%u end timestamp:%u",
+ 			__entry->crtc,
+ 			__entry->fence,
+ 			__entry->hw_fence_start_timestamp,
+--- a/soc-repo/vendor/f6display/msm/sde/sde_wb.c
++++ b/soc-repo/vendor/f6display/msm/sde/sde_wb.c
+@@ -1035,14 +1035,14 @@
+  * sde_wb_remove - unload writeback module
+  * @pdev:	Pointer to platform device
+  */
+-static int sde_wb_remove(struct platform_device *pdev)
++static void sde_wb_remove(struct platform_device *pdev)
+ {
+ 	struct sde_wb_device *wb_dev;
+ 	struct sde_wb_device *curr, *next;
+ 
+ 	wb_dev = platform_get_drvdata(pdev);
+ 	if (!wb_dev)
+-		return 0;
++		return;
+ 
+ 	SDE_DEBUG("\n");
+ 
+@@ -1063,7 +1063,7 @@
+ 	platform_set_drvdata(pdev, NULL);
+ 	devm_kfree(&pdev->dev, wb_dev);
+ 
+-	return 0;
++	return;
+ }
+ 
+ static const struct of_device_id dt_match[] = {
+--- a/soc-repo/vendor/f6display/msm/sde_dbg.c
++++ b/soc-repo/vendor/f6display/msm/sde_dbg.c
+@@ -111,12 +111,12 @@
+ 
+ #define SDE_DBG_LOG_ENTRY(off, x0, x4, x8, xc, log) \
+ 	if (log) \
+-		dev_err(sde_dbg_base.dev, "0x%08x| %08x %08x %08x %08x\n", off, x0, x4, x8, xc)
++		dev_err(sde_dbg_base.dev, "0x%08lx| %08x %08x %08x %08x\n", (unsigned long)(off), x0, x4, x8, xc)
+ 
+ #define SDE_DBG_LOG_DUMP_ADDR(name, addr, size, off, log) \
+ 	if (log) \
+-		dev_err(sde_dbg_base.dev, "%s: start_addr:0x%pK len:0x%x offset=0x%lx\n", \
+-				name, addr, size, off)
++		dev_err(sde_dbg_base.dev, "%s: start_addr:0x%pK len:0x%zx offset=0x%lx\n", \
++				name, addr, (size_t)(size), (unsigned long)(off))
+ 
+ #define SDE_DBG_LOG_DEBUGBUS(name, addr, block_id, test_id, val) \
+ 	dev_err(sde_dbg_base.dev, "%s 0x%x %d %d 0x%x\n", name, addr, block_id, test_id, val)
+@@ -535,7 +535,7 @@
+ 
+ 		if (dump_addr && in_dump && sde_dbg_base.coredump_reading)
+ 			drm_printf(sde_dbg_base.sde_dbg_printer,
+-				"0x%08x| %08x %08x %08x %08x\n",
++				"0x%08lx| %08x %08x %08x %08x\n",
+ 				(unsigned long)(addr - base_addr),
+ 				dump_addr[i * 4],
+ 				dump_addr[i * 4 + 1],
+@@ -676,7 +676,7 @@
+ 	struct va_md_entry md_entry;
+ 	int ret;
+ 
+-	strlcpy(md_entry.owner, name, sizeof(md_entry.owner));
++	strscpy(md_entry.owner, name, sizeof(md_entry.owner));
+ 	md_entry.vaddr = (uintptr_t)virt_addr;
+ 	md_entry.size = size;
+ 
+@@ -1842,7 +1842,7 @@
+ 	len += snprintf(buf + len, DUMP_LINE_SIZE,
+ 			"==========================================\n");
+ 	len += snprintf(buf + len, DUMP_LINE_SIZE,
+-			"****** DUMP of %s block (0x%08x) ******\n",
++			"****** DUMP of %s block (0x%08lx) ******\n",
+ 			blk->name, blk->phys_addr);
+ 	len += snprintf(buf + len, DUMP_LINE_SIZE,
+ 			"count:%ld max-off:0x%lx has_sub_blk:%d\n",
+@@ -2779,7 +2779,7 @@
+ 	if (!reg_base)
+ 		return -ENOMEM;
+ 
+-	strlcpy(reg_base->name, name, sizeof(reg_base->name));
++	strscpy(reg_base->name, name, sizeof(reg_base->name));
+ 	reg_base->base = base;
+ 	reg_base->phys_addr = phys_addr;
+ 	reg_base->max_offset = max_offset;
+@@ -2813,7 +2813,7 @@
+ 	if (!reg_base)
+ 		return -ENOMEM;
+ 
+-	strlcpy(reg_base->name, name, sizeof(reg_base->name));
++	strscpy(reg_base->name, name, sizeof(reg_base->name));
+ 	reg_base->base = NULL;
+ 	reg_base->max_offset = 0;
+ 	reg_base->off = 0;
+@@ -2885,7 +2885,7 @@
+ 	if (!range)
+ 		return;
+ 
+-	strlcpy(range->range_name, range_name, sizeof(range->range_name));
++	strscpy(range->range_name, range_name, sizeof(range->range_name));
+ 	range->offset.start = offset_start;
+ 	range->offset.end = offset_end;
+ 	range->xin_id = xin_id;
+--- a/soc-repo/vendor/f6display/msm/sde_dbg_evtlog.c
++++ b/soc-repo/vendor/f6display/msm/sde_dbg_evtlog.c
+@@ -7,6 +7,7 @@
+ #define pr_fmt(fmt)	"sde_dbg:[%s] " fmt, __func__
+ 
+ #include <linux/delay.h>
++#include <linux/vmalloc.h>
+ #include <linux/spinlock.h>
+ #include <linux/ktime.h>
+ #include <linux/debugfs.h>
+@@ -275,7 +276,7 @@
+ 			continue;
+ 
+ 		/* don't care about return value */
+-		(void)strlcpy(buf, filter_node->filter, bufsz);
++		(void)strscpy(buf, filter_node->filter, bufsz);
+ 		rc = 0;
+ 		break;
+ 	}
+@@ -330,7 +331,7 @@
+ 		}
+ 
+ 		/* don't care if copy truncated */
+-		(void)strlcpy(filter_node->filter, flt,
++		(void)strscpy(filter_node->filter, flt,
+ 				SDE_EVTLOG_FILTER_STRSIZE);
+ 
+ 		spin_lock_irqsave(&evtlog->spin_lock, flags);
+--- a/soc-repo/vendor/f6display/msm/sde_io_util.c
++++ b/soc-repo/vendor/f6display/msm/sde_io_util.c
+@@ -4,6 +4,7 @@
+  */
+ 
+ #include <linux/clk.h>
++#include <linux/version.h>
+ #include <linux/err.h>
+ #include <linux/io.h>
+ #include <linux/regulator/consumer.h>
+@@ -174,8 +175,10 @@
+ 	struct list_head temp_head;
+ 	struct msm_io_mem_entry *io_mem;
+ 	struct resource *res = NULL;
++#if (KERNEL_VERSION(6, 10, 0) > LINUX_VERSION_CODE)
+ 	struct property *prop;
+ 	const __be32 *cur;
++#endif
+ 	int rc = 0;
+ 	u32 val;
+ 
+@@ -185,8 +188,12 @@
+ 	if (!res)
+ 		return -ENOMEM;
+ 
++#if (KERNEL_VERSION(6, 10, 0) > LINUX_VERSION_CODE)
+ 	of_property_for_each_u32(pdev->dev.of_node, "qcom,pmic-arb-address",
+ 			prop, cur, val) {
++#else
++	of_property_for_each_u32(pdev->dev.of_node, "qcom,pmic-arb-address", val) {
++#endif
+ 		rc = spmi_pmic_arb_map_address(&pdev->dev, val, res);
+ 		if (rc < 0) {
+ 			DEV_ERR("%pS - failed to map pmic address, rc:%d\n",
+@@ -591,7 +598,7 @@
+ 			MMRM_CLIENT_DOMAIN_DISPLAY;
+ 		desc.client_info.desc.client_id =
+ 			clk_array[i].mmrm.clk_id;
+-		strlcpy(name, clk_array[i].clk_name,
++		strscpy(name, clk_array[i].clk_name,
+ 			sizeof(desc.client_info.desc.name));
+ 		desc.client_info.desc.clk = clk_array[i].clk;
+ 		desc.priority = MMRM_CLIENT_PRIOR_LOW;
+--- a/soc-repo/vendor/f6display/msm/sde_power_handle.c
++++ b/soc-repo/vendor/f6display/msm/sde_power_handle.c
+@@ -140,7 +140,7 @@
+ 			goto error;
+ 		}
+ 
+-		strlcpy(mp->vreg_config[i].vreg_name, st,
++		strscpy(mp->vreg_config[i].vreg_name, st,
+ 					sizeof(mp->vreg_config[i].vreg_name));
+ 
+ 		rc = of_property_read_u32(supply_node,
+@@ -272,7 +272,7 @@
+ 	for (i = 0; i < num_clk; i++) {
+ 		of_property_read_string_index(pdev->dev.of_node, "clock-names",
+ 							i, &clock_name);
+-		strlcpy(mp->clk_config[i].clk_name, clock_name,
++		strscpy(mp->clk_config[i].clk_name, clock_name,
+ 				sizeof(mp->clk_config[i].clk_name));
+ 
+ 		of_property_read_u32_index(pdev->dev.of_node, "clock-rate",
+@@ -980,7 +980,7 @@
+ 
+ 	mutex_lock(&phandle->phandle_lock);
+ 	phandle->mmrm_reserve.clk_rate = rate;
+-	strlcpy(phandle->mmrm_reserve.clk_name, clock_name,
++	strscpy(phandle->mmrm_reserve.clk_name, clock_name,
+ 			sizeof(phandle->mmrm_reserve.clk_name));
+ 	mutex_unlock(&phandle->phandle_lock);
+ 
+@@ -1027,7 +1027,7 @@
+ 
+ 			mp->clk_config[i].rate = rate;
+ 			mp->clk_config[i].mmrm.flags = flags;
+-			pr_debug("set rate clk:%s rate:%lu flags:0x%x\n",
++			pr_debug("set rate clk:%s rate:%llu flags:0x%x\n",
+ 				clock_name, rate, flags);
+ 
+ 			SDE_ATRACE_BEGIN("sde_clk_set_rate");
+@@ -1131,7 +1131,7 @@
+ 	event->event_type = event_type;
+ 	event->cb_fnc = cb_fnc;
+ 	event->usr = usr;
+-	strlcpy(event->client_name, client_name, MAX_CLIENT_NAME_LEN);
++	strscpy(event->client_name, client_name, MAX_CLIENT_NAME_LEN);
+ 	event->active = true;
+ 
+ 	mutex_lock(&phandle->phandle_lock);
+--- a/soc-repo/vendor/f6display/msm/sde_rsc.c
++++ b/soc-repo/vendor/f6display/msm/sde_rsc.c
+@@ -114,7 +114,7 @@
+ 		return ERR_PTR(-ENOMEM);
+ 
+ 	mutex_lock(&rsc->client_lock);
+-	strlcpy(client->name, client_name, MAX_RSC_CLIENT_NAME_LEN);
++	strscpy(client->name, client_name, MAX_RSC_CLIENT_NAME_LEN);
+ 	client->current_state = SDE_RSC_IDLE_STATE;
+ 	client->rsc_index = rsc_index;
+ 	client->id = id;
+@@ -1886,12 +1886,12 @@
+ 	.freeze_late = sde_rsc_pm_freeze_late,
+ };
+ 
+-static int sde_rsc_remove(struct platform_device *pdev)
++static void sde_rsc_remove(struct platform_device *pdev)
+ {
+ 	struct sde_rsc_priv *rsc = platform_get_drvdata(pdev);
+ 
+ 	sde_rsc_deinit(pdev, rsc);
+-	return 0;
++	return;
+ }
+ 
+ static int sde_rsc_rpmh_probe(struct platform_device *pdev)
+@@ -1912,14 +1912,14 @@
+ 	return 0;
+ }
+ 
+-int sde_rsc_rpmh_remove(struct platform_device *pdev)
++void sde_rsc_rpmh_remove(struct platform_device *pdev)
+ {
+ 	int i;
+ 
+ 	for (i = 0; i < MAX_RSC_COUNT; i++)
+ 		rpmh_dev[i] = NULL;
+ 
+-	return 0;
++	return;
+ }
+ 
+ static const struct of_device_id dt_match[] = {

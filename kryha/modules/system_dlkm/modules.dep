@@ -1,0 +1,71 @@
+6lowpan.ko:
+8021q.ko:
+aqc111.ko: usbnet.ko mii.ko
+asix.ko: usbnet.ko mii.ko
+ax88179_178a.ko: usbnet.ko mii.ko
+block2mtd.ko: mtd.ko
+bluetooth.ko:
+bsd_comp.ko: ppp_generic.ko slhc.ko
+btbcm.ko: bluetooth.ko
+btqca.ko: bluetooth.ko
+btsdio.ko: bluetooth.ko
+can.ko:
+can-bcm.ko: can.ko
+can-dev.ko:
+can-gw.ko: can.ko
+can-raw.ko: can.ko
+cdc-acm.ko:
+cdc_eem.ko: usbnet.ko mii.ko
+cdc_ether.ko: usbnet.ko mii.ko
+cdc_ncm.ko: cdc_ether.ko usbnet.ko mii.ko
+chipreg.ko:
+crc-itu-t.ko:
+ftdi_sio.ko: usbserial.ko
+gzvm.ko:
+hci_uart.ko: btqca.ko pwrseq-core.ko btbcm.ko bluetooth.ko
+hidp.ko: bluetooth.ko
+hwmon.ko:
+ieee802154.ko:
+ieee802154_6lowpan.ko: ieee802154.ko 6lowpan.ko
+ieee802154_socket.ko: ieee802154.ko
+kheaders.ko:
+l2tp_core.ko:
+l2tp_ppp.ko: l2tp_core.ko pppox.ko ppp_generic.ko slhc.ko
+libarc4.ko:
+mac80211.ko: libarc4.ko
+mac802154.ko: ieee802154.ko
+mii.ko:
+mtd.ko:
+mtd_blkdevs.ko: mtd.ko
+mtdblock.ko: mtd_blkdevs.ko mtd.ko
+mtdoops.ko: mtd.ko
+nfc.ko:
+nhc_dest.ko: 6lowpan.ko
+nhc_fragment.ko: 6lowpan.ko
+nhc_hop.ko: 6lowpan.ko
+nhc_ipv6.ko: 6lowpan.ko
+nhc_mobility.ko: 6lowpan.ko
+nhc_routing.ko: 6lowpan.ko
+nhc_udp.ko: 6lowpan.ko
+ofpart.ko: mtd.ko
+ppp_deflate.ko: ppp_generic.ko slhc.ko
+ppp_generic.ko: slhc.ko
+ppp_mppe.ko: libarc4.ko ppp_generic.ko slhc.ko
+pppox.ko: ppp_generic.ko slhc.ko
+pptp.ko: pppox.ko ppp_generic.ko slhc.ko
+pwrseq-core.ko:
+r8152.ko: mii.ko
+r8153_ecm.ko: r8152.ko cdc_ether.ko usbnet.ko mii.ko
+rfcomm.ko: bluetooth.ko
+rtl8150.ko:
+sg.ko:
+slcan.ko: can-dev.ko
+slhc.ko:
+tipc.ko:
+tipc_diag.ko: tipc.ko
+usbnet.ko: mii.ko
+usbserial.ko:
+vcan.ko: can-dev.ko
+wwan.ko:
+zram.ko: zsmalloc.ko
+zsmalloc.ko:

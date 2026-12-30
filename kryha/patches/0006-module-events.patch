@@ -1,0 +1,96 @@
+Subject: [PATCH] diagnostics: mark module transitions for the first 120 seconds
+
+diff --git a/soc-repo/drivers/power/reset/qcom-dload-mode.c b/soc-repo/drivers/power/reset/qcom-dload-mode.c
+--- a/soc-repo/drivers/power/reset/qcom-dload-mode.c
++++ b/soc-repo/drivers/power/reset/qcom-dload-mode.c
+@@ -13,8 +13,9 @@
+ #include <linux/platform_device.h>
+ #include <linux/module.h>
+ #include <linux/reboot.h>
+ #include <linux/sched.h>
++#include <linux/timekeeping.h>
+ #include <linux/pm.h>
+ #include <linux/panic_notifier.h>
+ #include <linux/firmware/qcom/qcom_scm.h>
+ #include <soc/qcom/minidump.h>
+@@ -42,8 +43,10 @@
+ 	bool in_reboot_edl;
+ 	bool peridot;
+ 	bool panic_registered;
+ 	bool reboot_registered;
++	bool trace_registered;
++	struct notifier_block module_nb;
+ 	void __iomem *dload_dest_addr;
+ 
+ 	struct regulator *mmcx_supply;
+ 	struct reg_info *regs;
+@@ -499,8 +502,35 @@
+ 		pr_err("Unable to map memory for DT property: %s\n", propname);
+ 	return addr;
+ }
+ 
++/* Observe transitions without serialising parallel modprobe jobs. */
++static int peridot_mod_event(struct notifier_block *nb, unsigned long state,
++			     void *data)
++{
++	struct module *mod = data;
++	const char *stage;
++
++	if (ktime_get_boottime_ns() >= 120ULL * NSEC_PER_SEC)
++		return NOTIFY_DONE;
++
++	switch (state) {
++	case MODULE_STATE_COMING:
++		stage = "coming";
++		break;
++	case MODULE_STATE_LIVE:
++		stage = "live";
++		break;
++	case MODULE_STATE_GOING:
++		stage = "going";
++		break;
++	default:
++		return NOTIFY_DONE;
++	}
++	pr_info("F6B2 module=%s state=%s pid=%d\n", mod->name, stage, current->pid);
++	return NOTIFY_DONE;
++}
++
+ static int qcom_dload_probe(struct platform_device *pdev)
+ {
+ 	struct qcom_dload *poweroff;
+ 	int ret, temp;
+@@ -572,8 +602,21 @@
+ 	if (!READ_ONCE(enable_dump))
+ 		qcom_scm_disable_sdi();
+ 
+ 	platform_set_drvdata(pdev, poweroff);
++	/*
++	 * -ENODATA also covers recovery/charger and unrecognised boots.
++	 * Logging only, independent of MINI eligibility or storage routing.
++	 */
++	if (poweroff->peridot && peridot_bootlog_status() != -ENODATA) {
++		poweroff->module_nb.notifier_call = peridot_mod_event;
++		ret = register_module_notifier(&poweroff->module_nb);
++		if (ret)
++			dev_warn(&pdev->dev, "F6B2 module notifier unavailable rc=%d\n", ret);
++		else
++			poweroff->trace_registered = true;
++	}
++
+ 	ret = poweroff_init_regulator(poweroff);
+ 	if (ret)
+ 		pr_err("poweroff_init_regulator failed.\n");
+ 
+@@ -582,8 +625,11 @@
+ 
+ static void qcom_dload_remove(struct platform_device *pdev)
+ {
+ 	struct qcom_dload *poweroff = platform_get_drvdata(pdev);
++
++	if (poweroff->trace_registered)
++		unregister_module_notifier(&poweroff->module_nb);
+ 
+ 	if (poweroff->peridot)
+ 		WRITE_ONCE(enable_dump, 0);
+ 	if (poweroff->panic_registered)

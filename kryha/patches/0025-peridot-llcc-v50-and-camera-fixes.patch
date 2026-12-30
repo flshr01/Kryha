@@ -1,0 +1,886 @@
+diff --git a/soc-repo/drivers/soc/qcom/llcc-qcom.c b/soc-repo/drivers/soc/qcom/llcc-qcom.c
+--- a/soc-repo/drivers/soc/qcom/llcc-qcom.c
++++ b/soc-repo/drivers/soc/qcom/llcc-qcom.c
+@@ -2371,17 +2371,19 @@
+ 
+ static int llcc_staling_conf_capacity(u32 sid, struct llcc_staling_mode_params *p)
+ {
++	u32 mask = drv_data->version >= LLCC_VERSION_6_0_0_0 ? STALING_ENABLE_MASK : BIT(0);
+ 	u32 notif_staling_reg;
+ 
+ 	notif_staling_reg = LLCC_TRP_STAL_ATTR1_CFGn(sid);
+ 
+ 	return regmap_update_bits(drv_data->bcast_regmap, notif_staling_reg,
+-				 STALING_ENABLE_MASK,
++				 mask,
+ 				 LLCC_STALING_MODE_CAPACITY);
+ }
+ 
+ static int llcc_staling_conf_notify(u32 sid, struct llcc_staling_mode_params *p)
+ {
++	u32 mask = drv_data->version >= LLCC_VERSION_6_0_0_0 ? STALING_ENABLE_MASK : BIT(0);
+ 	u32 notif_staling_reg, staling_distance, config;
+ 	int ret;
+ 
+@@ -2396,7 +2398,7 @@
+ 	notif_staling_reg = LLCC_TRP_STAL_ATTR1_CFGn(sid);
+ 
+ 	ret = regmap_update_bits(drv_data->bcast_regmap, notif_staling_reg,
+-				 STALING_ENABLE_MASK,
++				 mask,
+ 				 config);
+ 	if (ret)
+ 		return ret;
+@@ -2440,6 +2442,8 @@
+ 
+ 	sid = desc->slice_id;
+ 	m = p->staling_mode;
++	if ((unsigned int)m >= LLCC_STALING_MODE_MAX)
++		return -EINVAL;
+ 
+ #ifdef CONFIG_QCOM_LLCC_FORCE_CAPACITY_ON_MTE
+ 	if (kasan_hw_tags_enabled())
+@@ -3163,7 +3167,7 @@
+ 			ret = PTR_ERR(drv_data->bcast_regmap);
+ 			goto err;
+ 		}
+-		drv_data->version = LLCC_VERSION_4_1_0_0;
++		drv_data->version = LLCC_VERSION_5_0_0_0;
+ 	} else {
+ 		drv_data->num_banks = num_banks;
+ 
+diff --git a/soc-repo/qcom/opensource/camera-kernel/drivers/cam_core/cam_subdev.c b/soc-repo/qcom/opensource/camera-kernel/drivers/cam_core/cam_subdev.c
+--- a/soc-repo/qcom/opensource/camera-kernel/drivers/cam_core/cam_subdev.c
++++ b/soc-repo/qcom/opensource/camera-kernel/drivers/cam_core/cam_subdev.c
+@@ -136,6 +136,8 @@
+ 		return -EINVAL;
+ 
+ 	cam_unregister_subdev(sd);
++	if (sd->pdev && platform_get_drvdata(sd->pdev) == sd)
++		platform_set_drvdata(sd->pdev, NULL);
+ 	cam_node_deinit((struct cam_node *)sd->token);
+ 	kfree(sd->token);
+ 	memset(sd, 0, sizeof(struct cam_subdev));
+@@ -174,6 +176,7 @@
+ 	platform_set_drvdata(sd->pdev, sd);
+ 	return rc;
+ err:
++	sd->token = NULL;
+ 	kfree(node);
+ 	return rc;
+ }
+diff --git a/soc-repo/qcom/opensource/camera-kernel/drivers/cam_cpas/cam_cpas_hw.c b/soc-repo/qcom/opensource/camera-kernel/drivers/cam_cpas/cam_cpas_hw.c
+--- a/soc-repo/qcom/opensource/camera-kernel/drivers/cam_cpas/cam_cpas_hw.c
++++ b/soc-repo/qcom/opensource/camera-kernel/drivers/cam_cpas/cam_cpas_hw.c
+@@ -3841,7 +3841,7 @@
+ 
+ 	mutex_unlock(&cpas_hw->hw_mutex);
+ 	CAM_DBG(CAM_CPAS,
+-		"llcc notif cache name:%s staling_distance %d cache mode :%d cache op_type :%s",
++		"llcc notif cache name:%s staling_distance %d cache mode :%d cache op_type :%d",
+ 		cache_info->name, cache_info->staling_distance,
+ 		cache_info->mode, cache_info->op_type);
+ 	return rc;
+diff --git a/soc-repo/qcom/opensource/camera-kernel/drivers/cam_cre/cam_cre_hw_mgr/cre_hw/cre_dev.c b/soc-repo/qcom/opensource/camera-kernel/drivers/cam_cre/cam_cre_hw_mgr/cre_hw/cre_dev.c
+--- a/soc-repo/qcom/opensource/camera-kernel/drivers/cam_cre/cam_cre_hw_mgr/cre_hw/cre_dev.c
++++ b/soc-repo/qcom/opensource/camera-kernel/drivers/cam_cre/cam_cre_hw_mgr/cre_hw/cre_dev.c
+@@ -10,6 +10,7 @@
+ #include "cam_node.h"
+ #include "cre_core.h"
+ #include "cre_soc.h"
++#include "cam_soc_util.h"
+ #include "cam_hw.h"
+ #include "cre_hw.h"
+ #include "cam_hw_intf.h"
+@@ -113,7 +114,7 @@
+ 	const struct of_device_id         *match_dev = NULL;
+ 	struct cam_cre_device_core_info   *core_info = NULL;
+ 	struct cam_cre_dev_probe           cre_probe;
+-	struct cam_cre_cpas_vote           cpas_vote;
++	struct cam_cre_cpas_vote           cpas_vote = { 0 };
+ 	struct cam_cre_soc_private        *soc_private;
+ 	int i;
+ 	uint32_t hw_idx;
+@@ -121,8 +122,11 @@
+ 
+ 	struct platform_device *pdev = to_platform_device(dev);
+ 
+-	of_property_read_u32(pdev->dev.of_node,
+-		"cell-index", &hw_idx);
++	rc = of_property_read_u32(pdev->dev.of_node, "cell-index", &hw_idx);
++	if (rc)
++		return rc;
++	if (hw_idx >= ARRAY_SIZE(cam_cre_dev_list))
++		return -EINVAL;
+ 
+ 	cre_dev_intf = kzalloc(sizeof(struct cam_hw_intf), GFP_KERNEL);
+ 	if (!cre_dev_intf)
+@@ -153,13 +157,6 @@
+ 		cre_dev_intf->hw_type,
+ 		cre_dev_intf->hw_idx);
+ 
+-	if (cre_dev_intf->hw_idx < CRE_DEV_MAX)
+-		cam_cre_dev_list[cre_dev_intf->hw_idx].hw_intf =
+-			cre_dev_intf;
+-
+-	platform_set_drvdata(pdev, cre_dev_intf);
+-
+-
+ 	cre_dev->core_info = kzalloc(sizeof(struct cam_cre_device_core_info),
+ 		GFP_KERNEL);
+ 	if (!cre_dev->core_info) {
+@@ -191,7 +188,10 @@
+ 	if (rc < 0)
+ 		goto register_cpas_failed;
+ 
+-	rc = cam_cre_enable_soc_resources(&cre_dev->soc_info);
++	/* Identification needs clocks, but the ISR requires the version table. */
++	rc = cam_soc_util_enable_platform_resource(&cre_dev->soc_info,
++		CAM_CLK_SW_CLIENT_IDX, true, cre_dev->soc_info.lowest_clk_level,
++		false);
+ 	if (rc < 0) {
+ 		CAM_ERR(CAM_CRE, "enable soc resorce failed: %d", rc);
+ 		goto enable_soc_failed;
+@@ -213,16 +213,21 @@
+ 	rc = cam_cpas_start(core_info->cpas_handle,
+ 		&cpas_vote.ahb_vote, &cpas_vote.axi_vote);
+ 
+-	rc = cam_cre_init_hw_version(&cre_dev->soc_info, cre_dev->core_info);
+ 	if (rc)
+-		goto init_hw_failure;
++		goto start_failed;
+ 
+-	cam_cre_disable_soc_resources(&cre_dev->soc_info);
++	rc = cam_cre_init_hw_version(&cre_dev->soc_info, cre_dev->core_info);
++	cam_soc_util_disable_platform_resource(&cre_dev->soc_info,
++		CAM_CLK_SW_CLIENT_IDX, true, false);
+ 	cam_cpas_stop(core_info->cpas_handle);
++	if (rc)
++		goto enable_soc_failed;
+ 	cre_dev->hw_state = CAM_HW_STATE_POWER_DOWN;
+ 
+-	cam_cre_process_cmd(cre_dev, CRE_HW_PROBE,
++	rc = cam_cre_process_cmd(cre_dev, CRE_HW_PROBE,
+ 		&cre_probe, sizeof(cre_probe));
++	if (rc)
++		goto enable_soc_failed;
+ 	mutex_init(&cre_dev->hw_mutex);
+ 	spin_lock_init(&cre_dev->hw_lock);
+ 	init_completion(&cre_dev->hw_complete);
+@@ -230,6 +235,8 @@
+ 	CAM_DBG(CAM_CRE, "CRE:%d component bound successfully",
+ 		cre_dev_intf->hw_idx);
+ 	soc_private = cre_dev->soc_info.soc_private;
++	cam_cre_dev_list[hw_idx].hw_intf = cre_dev_intf;
++	platform_set_drvdata(pdev, cre_dev_intf);
+ 	cam_cre_dev_list[cre_dev_intf->hw_idx].num_hw_pid =
+ 		soc_private->num_pid;
+ 
+@@ -239,9 +246,16 @@
+ 
+ 	return rc;
+ 
+-init_hw_failure:
++start_failed:
++	cam_soc_util_disable_platform_resource(&cre_dev->soc_info,
++		CAM_CLK_SW_CLIENT_IDX, true, false);
+ enable_soc_failed:
++	cam_cpas_unregister_client(core_info->cpas_handle);
+ register_cpas_failed:
++	for (i = 0; i < cre_dev->soc_info.irq_count; i++)
++		devm_free_irq(&pdev->dev, cre_dev->soc_info.irq_num[i], cre_dev);
++	cre_dev->soc_info.irq_count = 0;
++	cam_soc_util_release_platform_resource(&cre_dev->soc_info);
+ init_soc_failed:
+ cre_match_dev_failed:
+ 	kfree(cre_dev->core_info);
+diff --git a/soc-repo/qcom/opensource/camera-kernel/drivers/cam_cust/cam_custom_dev.c b/soc-repo/qcom/opensource/camera-kernel/drivers/cam_cust/cam_custom_dev.c
+--- a/soc-repo/qcom/opensource/camera-kernel/drivers/cam_cust/cam_custom_dev.c
++++ b/soc-repo/qcom/opensource/camera-kernel/drivers/cam_cust/cam_custom_dev.c
+@@ -170,7 +170,7 @@
+ 
+ 	return 0;
+ unregister:
+-	rc = cam_subdev_remove(&g_custom_dev.sd);
++	cam_subdev_remove(&g_custom_dev.sd);
+ err:
+ 	return rc;
+ }
+diff --git a/soc-repo/qcom/opensource/camera-kernel/drivers/cam_icp/cam_icp_subdev.c b/soc-repo/qcom/opensource/camera-kernel/drivers/cam_icp/cam_icp_subdev.c
+--- a/soc-repo/qcom/opensource/camera-kernel/drivers/cam_icp/cam_icp_subdev.c
++++ b/soc-repo/qcom/opensource/camera-kernel/drivers/cam_icp/cam_icp_subdev.c
+@@ -302,7 +302,7 @@
+ 			device_idx, pdev->name);
+ 		rc = -EBADSLT;
+ 		mutex_unlock(&g_dev_lock);
+-		goto probe_fail;
++		return rc;
+ 	}
+ 	mutex_unlock(&g_dev_lock);
+ 
+diff --git a/soc-repo/qcom/opensource/camera-kernel/drivers/cam_isp/cam_isp_context.c b/soc-repo/qcom/opensource/camera-kernel/drivers/cam_isp/cam_isp_context.c
+--- a/soc-repo/qcom/opensource/camera-kernel/drivers/cam_isp/cam_isp_context.c
++++ b/soc-repo/qcom/opensource/camera-kernel/drivers/cam_isp/cam_isp_context.c
+@@ -9544,6 +9544,8 @@
+ 		ctx->req_isp[i].base = &ctx->req_base[i];
+ 	}
+ 
++	INIT_LIST_HEAD(&ctx->fcg_tracker.skipped_list);
++
+ 	/* camera context setup */
+ 	rc = cam_context_init(ctx_base, isp_dev_name, CAM_ISP, ctx_id,
+ 		crm_node_intf, hw_intf, ctx->req_base, CAM_ISP_CTX_REQ_MAX, img_iommu_hdl);
+@@ -9554,7 +9556,6 @@
+ 	}
+ 
+ 	/* FCG related struct setup */
+-	INIT_LIST_HEAD(&ctx->fcg_tracker.skipped_list);
+ 	for (i = 0; i < CAM_ISP_AFD_PIPELINE_DELAY; i++) {
+ 		skip_info = kzalloc(sizeof(struct cam_isp_skip_frame_info), GFP_KERNEL);
+ 		if (!skip_info) {
+diff --git a/soc-repo/qcom/opensource/camera-kernel/drivers/cam_isp/cam_isp_dev.c b/soc-repo/qcom/opensource/camera-kernel/drivers/cam_isp/cam_isp_dev.c
+--- a/soc-repo/qcom/opensource/camera-kernel/drivers/cam_isp/cam_isp_dev.c
++++ b/soc-repo/qcom/opensource/camera-kernel/drivers/cam_isp/cam_isp_dev.c
+@@ -167,8 +167,10 @@
+ 
+ 	int iommu_hdl = -1;
+ 
+-	of_property_read_string_index(pdev->dev.of_node, "arch-compat", 0,
+-		(const char **)&compat_str);
++	rc = of_property_read_string_index(pdev->dev.of_node, "arch-compat", 0,
++		&compat_str);
++	if (rc)
++		return rc;
+ 
+ 	g_isp_dev.sd.internal_ops = &cam_isp_subdev_internal_ops;
+ 	g_isp_dev.sd.close_seq_prior = CAM_SD_CLOSE_HIGH_PRIORITY;
+@@ -206,6 +208,7 @@
+ 		sizeof(struct cam_context),
+ 		GFP_KERNEL);
+ 	if (!g_isp_dev.ctx) {
++		rc = -ENOMEM;
+ 		CAM_ERR(CAM_ISP,
+ 			"Mem Allocation failed for ISP base context");
+ 		goto unregister;
+@@ -215,6 +218,7 @@
+ 		sizeof(struct cam_isp_context),
+ 		GFP_KERNEL);
+ 	if (!g_isp_dev.ctx_isp) {
++		rc = -ENOMEM;
+ 		CAM_ERR(CAM_ISP,
+ 			"Mem Allocation failed for Isp private context");
+ 		kfree(g_isp_dev.ctx);
+@@ -238,25 +242,25 @@
+ 			g_isp_dev.isp_device_type, iommu_hdl);
+ 		if (rc) {
+ 			CAM_ERR(CAM_ISP, "ISP context init failed!");
+-			goto free_mem;
++			goto deinit_ctx;
+ 		}
+ 	}
+ 
+-	if (g_isp_dev.isp_device_type == CAM_IFE_DEVICE_TYPE)
+-		cam_common_register_evt_inject_cb(cam_isp_dev_evt_inject_cb,
+-			CAM_COMMON_EVT_INJECT_HW_IFE);
+-	else
+-		cam_common_register_evt_inject_cb(cam_isp_dev_evt_inject_cb,
+-			CAM_COMMON_EVT_INJECT_HW_TFE);
+-
+ 	rc = cam_node_init(node, &hw_mgr_intf, g_isp_dev.ctx,
+ 			g_isp_dev.max_context, CAM_ISP_DEV_NAME);
+ 
+ 	if (rc) {
+ 		CAM_ERR(CAM_ISP, "ISP node init failed!");
+-		goto free_mem;
++		goto deinit_ctx;
+ 	}
+ 
++	if (g_isp_dev.isp_device_type == CAM_IFE_DEVICE_TYPE)
++		cam_common_register_evt_inject_cb(cam_isp_dev_evt_inject_cb,
++			CAM_COMMON_EVT_INJECT_HW_IFE);
++	else
++		cam_common_register_evt_inject_cb(cam_isp_dev_evt_inject_cb,
++			CAM_COMMON_EVT_INJECT_HW_TFE);
++
+ 	node->sd_handler = cam_isp_subdev_close_internal;
+ 	cam_smmu_set_client_page_fault_handler(iommu_hdl,
+ 		cam_isp_dev_iommu_fault_handler, node);
+@@ -267,6 +271,10 @@
+ 
+ 	return 0;
+ 
++deinit_ctx:
++	while (i > 0)
++		cam_isp_context_deinit(&g_isp_dev.ctx_isp[--i]);
++	cam_isp_hw_mgr_deinit(compat_str);
+ free_mem:
+ 	kfree(g_isp_dev.ctx);
+ 	g_isp_dev.ctx = NULL;
+@@ -274,7 +282,7 @@
+ 	g_isp_dev.ctx_isp = NULL;
+ 
+ unregister:
+-	rc = cam_subdev_remove(&g_isp_dev.sd);
++	cam_subdev_remove(&g_isp_dev.sd);
+ err:
+ 	return rc;
+ }
+diff --git a/soc-repo/qcom/opensource/camera-kernel/drivers/cam_isp/isp_hw_mgr/cam_ife_hw_mgr.c b/soc-repo/qcom/opensource/camera-kernel/drivers/cam_isp/isp_hw_mgr/cam_ife_hw_mgr.c
+--- a/soc-repo/qcom/opensource/camera-kernel/drivers/cam_isp/isp_hw_mgr/cam_ife_hw_mgr.c
++++ b/soc-repo/qcom/opensource/camera-kernel/drivers/cam_isp/isp_hw_mgr/cam_ife_hw_mgr.c
+@@ -17548,8 +17548,9 @@
+ 		return -EINVAL;
+ 	}
+ 
+-	if (cam_smmu_get_handle("cam-secure",
+-		&g_ife_hw_mgr.mgr_common.img_iommu_hdl_secure)) {
++	rc = cam_smmu_get_handle("cam-secure",
++		&g_ife_hw_mgr.mgr_common.img_iommu_hdl_secure);
++	if (rc) {
+ 		CAM_ERR(CAM_ISP, "Failed to get secure iommu handle");
+ 		goto secure_fail;
+ 	}
+@@ -17616,8 +17617,10 @@
+ 		g_ife_hw_mgr.ctx_pool[i].ctx_index = i;
+ 		g_ife_hw_mgr.ctx_pool[i].hw_mgr = &g_ife_hw_mgr;
+ 
+-		cam_tasklet_init(&g_ife_hw_mgr.mgr_common.tasklet_pool[i],
++		rc = cam_tasklet_init(&g_ife_hw_mgr.mgr_common.tasklet_pool[i],
+ 			&g_ife_hw_mgr.ctx_pool[i], i);
++		if (rc)
++			goto end;
+ 		g_ife_hw_mgr.ctx_pool[i].common.tasklet_info =
+ 			g_ife_hw_mgr.mgr_common.tasklet_pool[i];
+ 
+@@ -17639,6 +17642,7 @@
+ 	rc = cam_ife_mgr_populate_sys_cache_id();
+ 	if (rc == -EFAULT) {
+ 		CAM_ERR(CAM_ISP, "LLCC stall notif enable fault");
++		cam_req_mgr_workq_destroy(&g_ife_hw_mgr.workq);
+ 		goto end;
+ 	}
+ 
+@@ -17706,8 +17710,9 @@
+ end:
+ 	if (rc) {
+ 		for (i = 0; i < CAM_IFE_CTX_MAX; i++) {
+-			cam_tasklet_deinit(
+-				&g_ife_hw_mgr.mgr_common.tasklet_pool[i]);
++			if (g_ife_hw_mgr.mgr_common.tasklet_pool[i])
++				cam_tasklet_deinit(
++					&g_ife_hw_mgr.mgr_common.tasklet_pool[i]);
+ 			g_ife_hw_mgr.ctx_pool[i].cdm_cmd = NULL;
+ 			kfree(g_ife_hw_mgr.ctx_pool[i].vfe_out_map);
+ 			kfree(g_ife_hw_mgr.ctx_pool[i].sfe_out_map);
+diff --git a/soc-repo/qcom/opensource/camera-kernel/drivers/cam_req_mgr/cam_req_mgr_dev.c b/soc-repo/qcom/opensource/camera-kernel/drivers/cam_req_mgr/cam_req_mgr_dev.c
+--- a/soc-repo/qcom/opensource/camera-kernel/drivers/cam_req_mgr/cam_req_mgr_dev.c
++++ b/soc-repo/qcom/opensource/camera-kernel/drivers/cam_req_mgr/cam_req_mgr_dev.c
+@@ -40,6 +40,8 @@
+ static struct list_head cam_req_mgr_ordered_sd_list;
+ 
+ DECLARE_RWSEM(rwsem_lock);
++/* Only accept CRM opens after the aggregate has committed. */
++static bool cam_req_mgr_ready;
+ 
+ static struct device_attribute camera_debug_sysfs_attr =
+ 	__ATTR(debug_node, 0600, NULL, cam_debug_sysfs_node_store);
+@@ -141,6 +143,10 @@
+ 
+ 	cam_req_mgr_rwsem_write_op(CAM_SUBDEV_LOCK);
+ 
++	if (!cam_req_mgr_ready) {
++		cam_req_mgr_rwsem_write_op(CAM_SUBDEV_UNLOCK);
++		return -ENODEV;
++	}
+ 	mutex_lock(&g_dev.cam_lock);
+ 	if (g_dev.open_cnt >= 1) {
+ 		rc = -EALREADY;
+@@ -895,6 +901,17 @@
+ }
+ EXPORT_SYMBOL(cam_req_mgr_is_shutdown);
+ 
++/* Called with dev_lock held. A zeroed or already removed csd is not a member. */
++static bool cam_req_mgr_has_subdev(struct cam_subdev *csd)
++{
++	struct cam_subdev *entry;
++
++	list_for_each_entry(entry, &cam_req_mgr_ordered_sd_list, list)
++		if (entry == csd)
++			return true;
++	return false;
++}
++
+ int cam_register_subdev(struct cam_subdev *csd)
+ {
+ 	struct v4l2_subdev *sd;
+@@ -911,6 +928,10 @@
+ 	}
+ 
+ 	mutex_lock(&g_dev.dev_lock);
++	if (cam_req_mgr_has_subdev(csd)) {
++		rc = -EALREADY;
++		goto reg_fail;
++	}
+ 
+ 	sd = &csd->sd;
+ 	v4l2_subdev_init(sd, csd->ops);
+@@ -930,14 +951,14 @@
+ 	rc = v4l2_device_register_subdev(g_dev.v4l2_dev, sd);
+ 	if (rc) {
+ 		CAM_ERR(CAM_CRM, "register subdev failed");
+-		goto reg_fail;
++		goto del_list;
+ 	}
+ 
+ 	rc = v4l2_device_register_subdev_nodes(g_dev.v4l2_dev);
+ 	if (rc) {
+ 		CAM_ERR(CAM_CRM, "Failed to register subdev node: %s, rc: %d",
+ 			sd->name, rc);
+-		goto reg_fail;
++		goto unreg_subdev;
+ 	}
+ 
+ 	if (sd->flags & V4L2_SUBDEV_FL_HAS_DEVNODE) {
+@@ -946,7 +967,12 @@
+ 	}
+ 
+ 	g_dev.count++;
++	goto reg_fail;
+ 
++unreg_subdev:
++	v4l2_device_unregister_subdev(sd);
++del_list:
++	list_del_init(&csd->list);
+ reg_fail:
+ 	mutex_unlock(&g_dev.dev_lock);
+ 	return rc;
+@@ -955,14 +981,20 @@
+ 
+ int cam_unregister_subdev(struct cam_subdev *csd)
+ {
++	if (!csd)
++		return -EINVAL;
++
+ 	if (!g_dev.state) {
+ 		CAM_ERR(CAM_CRM, "camera root device not ready yet");
+ 		return -ENODEV;
+ 	}
+ 
+ 	mutex_lock(&g_dev.dev_lock);
+-	v4l2_device_unregister_subdev(&csd->sd);
+-	g_dev.count--;
++	if (cam_req_mgr_has_subdev(csd)) {
++		list_del_init(&csd->list);
++		v4l2_device_unregister_subdev(&csd->sd);
++		g_dev.count--;
++	}
+ 	mutex_unlock(&g_dev.dev_lock);
+ 
+ 	return 0;
+@@ -1040,10 +1072,13 @@
+ 		goto sysfs_fail;
+ 	}
+ 
++	cam_req_mgr_rwsem_write_op(CAM_SUBDEV_LOCK);
++	cam_req_mgr_ready = true;
++	cam_req_mgr_rwsem_write_op(CAM_SUBDEV_UNLOCK);
+ 	return rc;
+ 
+ sysfs_fail:
+-	sysfs_remove_file(&dev->kobj, &camera_debug_sysfs_attr.attr);
++	component_unbind_all(dev, NULL);
+ req_mgr_device_deinit:
+ 	cam_req_mgr_destroy_timer_slab();
+ 	cam_req_mgr_core_device_deinit();
+@@ -1063,6 +1098,10 @@
+ 
+ static void cam_req_mgr_component_master_unbind(struct device *dev)
+ {
++	cam_req_mgr_rwsem_write_op(CAM_SUBDEV_LOCK);
++	cam_req_mgr_ready = false;
++	cam_req_mgr_rwsem_write_op(CAM_SUBDEV_UNLOCK);
++
+ 	/* Unbinding all slave components first */
+ 	component_unbind_all(dev, NULL);
+ 
+diff --git a/soc-repo/qcom/opensource/camera-kernel/drivers/cam_req_mgr/cam_req_mgr_workq.c b/soc-repo/qcom/opensource/camera-kernel/drivers/cam_req_mgr/cam_req_mgr_workq.c
+--- a/soc-repo/qcom/opensource/camera-kernel/drivers/cam_req_mgr/cam_req_mgr_workq.c
++++ b/soc-repo/qcom/opensource/camera-kernel/drivers/cam_req_mgr/cam_req_mgr_workq.c
+@@ -248,6 +248,7 @@
+ 			CAM_WARN(CAM_CRM, "Insufficient memory %zu",
+ 				sizeof(struct crm_workq_task) *
+ 				crm_workq->task.num_task);
++			destroy_workqueue(crm_workq->job);
+ 			kfree(crm_workq);
+ 			return -ENOMEM;
+ 		}
+diff --git a/soc-repo/qcom/opensource/camera-kernel/drivers/cam_sensor_module/cam_cci/cam_cci_dev.c b/soc-repo/qcom/opensource/camera-kernel/drivers/cam_sensor_module/cam_cci/cam_cci_dev.c
+--- a/soc-repo/qcom/opensource/camera-kernel/drivers/cam_sensor_module/cam_cci/cam_cci_dev.c
++++ b/soc-repo/qcom/opensource/camera-kernel/drivers/cam_sensor_module/cam_cci/cam_cci_dev.c
+@@ -42,7 +42,7 @@
+ {
+ 	struct v4l2_subdev *sub_device = NULL;
+ 
+-	if ((cci_dev_index < MAX_CCI) && (g_cci_subdev[cci_dev_index] != NULL))
++	if (cci_dev_index >= 0 && cci_dev_index < MAX_CCI && g_cci_subdev[cci_dev_index])
+ 		sub_device = g_cci_subdev[cci_dev_index];
+ 	else
+ 		CAM_WARN(CAM_CCI, "CCI subdev not available at Index: %u, MAX_CCI : %u",
+@@ -743,9 +743,35 @@
+ 	soc_info->dev = &pdev->dev;
+ 	soc_info->dev_name = pdev->name;
+ 
++	/* xiaomi add for cci cmds dump start */
++	cci_write_cmds0 = devm_kcalloc(&pdev->dev,
++		CCI_I2C_CMDS_SNAPSHOT_MAX_COUNT,
++		sizeof(uint32_t), GFP_KERNEL);
++	if (!cci_write_cmds0) {
++		CAM_ERR(CAM_CCI, "Memory allocation failed for master0 cmds");
++		return -ENOMEM;
++	}
++	new_cci_dev->cci_master_info[CCI_MASTER_0].cci_write_cmds =
++		cci_write_cmds0;
++
++	cci_write_cmds1 = devm_kcalloc(&pdev->dev,
++		CCI_I2C_CMDS_SNAPSHOT_MAX_COUNT,
++		sizeof(uint32_t), GFP_KERNEL);
++	if (!cci_write_cmds1) {
++		CAM_ERR(CAM_CCI, "Memory allocation failed for master1 cmds");
++		return -ENOMEM;
++	}
++	new_cci_dev->cci_master_info[CCI_MASTER_1].cci_write_cmds =
++		cci_write_cmds1;
++	/* xiaomi add for cci cmds dump end */
++
+ 	rc = cam_cci_parse_dt_info(pdev, new_cci_dev);
+ 	if (rc < 0) {
+ 		CAM_ERR(CAM_CCI, "Resource get Failed rc:%d", rc);
++		return rc;
++	}
++	if (soc_info->index >= MAX_CCI) {
++		rc = -EINVAL;
+ 		goto cci_no_resource;
+ 	}
+ 
+@@ -769,15 +795,6 @@
+ 		goto cci_no_resource;
+ 	}
+ 
+-	platform_set_drvdata(pdev, &(new_cci_dev->v4l2_dev_str.sd));
+-	v4l2_set_subdevdata(&new_cci_dev->v4l2_dev_str.sd, new_cci_dev);
+-	if (soc_info->index >= MAX_CCI) {
+-		CAM_ERR(CAM_CCI, "Invalid index: %d max supported:%d",
+-			soc_info->index, MAX_CCI-1);
+-		goto cci_no_resource;
+-	}
+-
+-	g_cci_subdev[soc_info->index] = &new_cci_dev->v4l2_dev_str.sd;
+ 	mutex_init(&(new_cci_dev->init_mutex));
+ 	CAM_DBG(CAM_CCI, "Device Type :%d", soc_info->index);
+ 
+@@ -795,6 +812,8 @@
+ 	CAM_DBG(CAM_CCI, "CPAS registration successful handle=%d",
+ 		cpas_parms.client_handle);
+ 	new_cci_dev->cpas_handle = cpas_parms.client_handle;
++	platform_set_drvdata(pdev, &new_cci_dev->v4l2_dev_str.sd);
++	g_cci_subdev[soc_info->index] = &new_cci_dev->v4l2_dev_str.sd;
+ 
+ 	rc = cam_cci_create_debugfs_entry(new_cci_dev);
+ 	if (rc) {
+@@ -802,26 +821,6 @@
+ 		rc = 0;
+ 	}
+ 
+-	/* xiaomi add for cci cmds dump start */
+-	cci_write_cmds0 = kvcalloc(CCI_I2C_CMDS_SNAPSHOT_MAX_COUNT,
+-		sizeof(uint32_t), GFP_KERNEL);
+-	if (!cci_write_cmds0) {
+-		CAM_ERR(CAM_CCI, "Memory allocation failed for master0 cmds");
+-		return -ENOMEM;
+-	}
+-	new_cci_dev->cci_master_info[CCI_MASTER_0].cci_write_cmds =
+-		cci_write_cmds0;
+-
+-	cci_write_cmds1 = kvcalloc(CCI_I2C_CMDS_SNAPSHOT_MAX_COUNT,
+-		sizeof(uint32_t), GFP_KERNEL);
+-	if (!cci_write_cmds1) {
+-		CAM_ERR(CAM_CCI, "Memory allocation failed for master1 cmds");
+-		return -ENOMEM;
+-	}
+-	new_cci_dev->cci_master_info[CCI_MASTER_1].cci_write_cmds =
+-		cci_write_cmds1;
+-	/* xiaomi add for cci cmds dump end */
+-
+ 	head = 0;
+ 	tail = 0;
+ 	CAM_DBG(CAM_CCI, "Component bound successfully");
+@@ -830,7 +829,7 @@
+ cci_unregister_subdev:
+ 	cam_unregister_subdev(&(new_cci_dev->v4l2_dev_str));
+ cci_no_resource:
+-	devm_kfree(&pdev->dev, new_cci_dev);
++	cam_cci_soc_remove(pdev, new_cci_dev);
+ 	return rc;
+ }
+ 
+@@ -859,9 +858,13 @@
+ 		return;
+ 	}
+ 
+-	cam_cpas_unregister_client(cci_dev->cpas_handle);
++	g_cci_subdev[cci_dev->soc_info.index] = NULL;
++	platform_set_drvdata(pdev, NULL);
++	/* All CCI instances are going away with this aggregate. */
++	debugfs_remove_recursive(debugfs_root);
+ 	debugfs_root = NULL;
+ 	cam_cci_soc_remove(pdev, cci_dev);
++	cam_cpas_unregister_client(cci_dev->cpas_handle);
+ 	rc = cam_unregister_subdev(&(cci_dev->v4l2_dev_str));
+ 	if (rc < 0)
+ 		CAM_ERR(CAM_CCI, "Fail with cam_unregister_subdev. rc:%d", rc);
+diff --git a/soc-repo/qcom/opensource/camera-kernel/drivers/cam_sensor_module/cam_cci/cam_cci_soc.c b/soc-repo/qcom/opensource/camera-kernel/drivers/cam_sensor_module/cam_cci/cam_cci_soc.c
+--- a/soc-repo/qcom/opensource/camera-kernel/drivers/cam_sensor_module/cam_cci/cam_cci_soc.c
++++ b/soc-repo/qcom/opensource/camera-kernel/drivers/cam_sensor_module/cam_cci/cam_cci_soc.c
+@@ -244,7 +244,15 @@
+ 	struct cci_device *cci_dev)
+ {
+ 	struct cam_hw_soc_info *soc_info = &cci_dev->soc_info;
++	int i;
+ 
++	for (i = 0; i < MASTER_MAX; i++)
++		if (cci_dev->write_wq[i])
++			destroy_workqueue(cci_dev->write_wq[i]);
++
++	for (i = 0; i < soc_info->irq_count; i++)
++		devm_free_irq(&pdev->dev, soc_info->irq_num[i], cci_dev);
++	soc_info->irq_count = 0;
+ 	cam_soc_util_release_platform_resource(soc_info);
+ }
+ 
+@@ -438,14 +446,15 @@
+ 			soc_info->irq_num[i],
+ 			cam_cci_irq,
+ 			cam_cci_threaded_irq,
+-			IRQF_TRIGGER_RISING,
++			IRQF_TRIGGER_RISING | IRQF_NO_AUTOEN,
+ 			soc_info->irq_name[i],
+ 			(void *)(irq_data[i]));
+ 		if (rc < 0) {
+ 			CAM_ERR(CAM_CCI, "Failed to reserve IRQ: %d", rc);
+-			return -EINVAL;
++			soc_info->irq_count = i;
++			cam_cci_soc_remove(pdev, new_cci_dev);
++			return rc;
+ 		}
+-		disable_irq(soc_info->irq_num[i]);
+ 		desc = irq_to_desc(soc_info->irq_num[i]);
+ 		if (!desc) {
+ 			CAM_WARN(CAM_CCI,
+@@ -472,8 +481,11 @@
+ 	for (i = 0; i < MASTER_MAX; i++) {
+ 		new_cci_dev->write_wq[i] = create_singlethread_workqueue(
+ 			CAM_CCI_WORKQUEUE_NAME);
+-		if (!new_cci_dev->write_wq[i])
++		if (!new_cci_dev->write_wq[i]) {
+ 			CAM_ERR(CAM_CCI, "Failed to create write wq");
++			cam_cci_soc_remove(pdev, new_cci_dev);
++			return -ENOMEM;
++		}
+ 	}
+ 	CAM_DBG(CAM_CCI, "Exit");
+ 	return 0;
+diff --git a/soc-repo/qcom/opensource/camera-kernel/drivers/cam_sensor_module/cam_eeprom/cam_eeprom_dev.c b/soc-repo/qcom/opensource/camera-kernel/drivers/cam_sensor_module/cam_eeprom/cam_eeprom_dev.c
+--- a/soc-repo/qcom/opensource/camera-kernel/drivers/cam_sensor_module/cam_eeprom/cam_eeprom_dev.c
++++ b/soc-repo/qcom/opensource/camera-kernel/drivers/cam_sensor_module/cam_eeprom/cam_eeprom_dev.c
+@@ -216,13 +216,13 @@
+ 	}
+ 
+ 	soc_private = kzalloc(sizeof(*soc_private), GFP_KERNEL);
+-	if (!soc_private)
++	if (!soc_private) {
++		rc = -ENOMEM;
+ 		goto ectrl_free;
++	}
+ 
+ 	e_ctrl->soc_info.soc_private = soc_private;
+ 
+-	i2c_set_clientdata(client, e_ctrl);
+-
+ 	mutex_init(&(e_ctrl->eeprom_mutex));
+ 
+ 	INIT_LIST_HEAD(&(e_ctrl->wr_settings.list_head));
+@@ -252,6 +252,7 @@
+ 	if (rc)
+ 		goto free_soc;
+ 
++	i2c_set_clientdata(client, e_ctrl);
+ 	cam_sensor_module_add_i2c_device((void *) e_ctrl, CAM_SENSOR_EEPROM);
+ 
+ 	if (soc_private->i2c_info.slave_addr != 0)
+@@ -278,7 +279,6 @@
+ {
+ 	int                             i;
+ 	struct i2c_client              *client = NULL;
+-	struct v4l2_subdev             *sd = NULL;
+ 	struct cam_eeprom_ctrl_t       *e_ctrl;
+ 	struct cam_eeprom_soc_private  *soc_private;
+ 	struct cam_hw_soc_info         *soc_info;
+@@ -290,13 +290,7 @@
+ 		return;
+ 	}
+ 
+-	sd = i2c_get_clientdata(client);
+-	if (!sd) {
+-		CAM_ERR(CAM_EEPROM, "Subdevice is NULL");
+-		return;
+-	}
+-
+-	e_ctrl = (struct cam_eeprom_ctrl_t *)v4l2_get_subdevdata(sd);
++	e_ctrl = i2c_get_clientdata(client);
+ 	if (!e_ctrl) {
+ 		CAM_ERR(CAM_EEPROM, "eeprom device is NULL");
+ 		return;
+@@ -309,6 +303,7 @@
+ 		return;
+ 	}
+ 
++	i2c_set_clientdata(client, NULL);
+ 	CAM_INFO(CAM_EEPROM, "i2c driver remove invoked");
+ 	soc_info = &e_ctrl->soc_info;
+ 	for (i = 0; i < soc_info->num_clk; i++) {
+@@ -401,8 +396,10 @@
+ 	}
+ 
+ 	eb_info = kzalloc(sizeof(*eb_info), GFP_KERNEL);
+-	if (!eb_info)
++	if (!eb_info) {
++		rc = -ENOMEM;
+ 		goto spi_free;
++	}
+ 	e_ctrl->soc_info.soc_private = eb_info;
+ 
+ 	e_ctrl->eeprom_device_type = MSM_CAMERA_SPI_DEVICE;
+diff --git a/soc-repo/qcom/opensource/camera-kernel/drivers/cam_sensor_module/cam_ois/cam_ois_dev.c b/soc-repo/qcom/opensource/camera-kernel/drivers/cam_sensor_module/cam_ois/cam_ois_dev.c
+--- a/soc-repo/qcom/opensource/camera-kernel/drivers/cam_sensor_module/cam_ois/cam_ois_dev.c
++++ b/soc-repo/qcom/opensource/camera-kernel/drivers/cam_sensor_module/cam_ois/cam_ois_dev.c
+@@ -419,8 +419,10 @@
+ 	o_ctrl->io_master_info.master_type = CCI_MASTER;
+ 	o_ctrl->io_master_info.cci_client = kzalloc(
+ 		sizeof(struct cam_sensor_cci_client), GFP_KERNEL);
+-	if (!o_ctrl->io_master_info.cci_client)
++	if (!o_ctrl->io_master_info.cci_client) {
++		rc = -ENOMEM;
+ 		goto free_o_ctrl;
++	}
+ 
+ 	soc_private = kzalloc(sizeof(struct cam_ois_soc_private),
+ 		GFP_KERNEL);
+diff --git a/soc-repo/qcom/opensource/camera-kernel/drivers/cam_sensor_module/cam_sensor/cam_sensor_dev.c b/soc-repo/qcom/opensource/camera-kernel/drivers/cam_sensor_module/cam_sensor/cam_sensor_dev.c
+--- a/soc-repo/qcom/opensource/camera-kernel/drivers/cam_sensor_module/cam_sensor/cam_sensor_dev.c
++++ b/soc-repo/qcom/opensource/camera-kernel/drivers/cam_sensor_module/cam_sensor/cam_sensor_dev.c
+@@ -228,7 +228,6 @@
+ 	if (!s_ctrl)
+ 		return -ENOMEM;
+ 
+-	i2c_set_clientdata(client, s_ctrl);
+ 
+ 	s_ctrl->io_master_info.client = client;
+ 	soc_info = &s_ctrl->soc_info;
+@@ -304,6 +303,7 @@
+ 
+ 	s_ctrl->sensordata->power_info.dev = soc_info->dev;
+ 
++	i2c_set_clientdata(client, s_ctrl);
+ 	return rc;
+ 
+ free_frame_skip:
+@@ -336,6 +336,7 @@
+ 		return;
+ 	}
+ 
++	i2c_set_clientdata(client, NULL);
+ 	CAM_DBG(CAM_SENSOR, "i2c remove invoked");
+ 	mutex_lock(&(s_ctrl->cam_sensor_mutex));
+ 	cam_sensor_shutdown(s_ctrl);
+diff --git a/soc-repo/qcom/opensource/camera-kernel/drivers/cam_sensor_module/cam_sensor_io/cam_sensor_io.c b/soc-repo/qcom/opensource/camera-kernel/drivers/cam_sensor_module/cam_sensor_io/cam_sensor_io.c
+--- a/soc-repo/qcom/opensource/camera-kernel/drivers/cam_sensor_module/cam_sensor_io/cam_sensor_io.c
++++ b/soc-repo/qcom/opensource/camera-kernel/drivers/cam_sensor_module/cam_sensor_io/cam_sensor_io.c
+@@ -210,10 +210,11 @@
+ 			(io_master_info->client->adapter != NULL)) {
+ 			CAM_DBG(CAM_SENSOR, "%s:%d: Calling get_sync",
+ 				__func__, __LINE__);
+-			rc = pm_runtime_get_sync(io_master_info->client->adapter->dev.parent);
++			rc = pm_runtime_resume_and_get(
++				io_master_info->client->adapter->dev.parent);
+ 			if (rc < 0) {
+ 				CAM_ERR(CAM_SENSOR, "Failed to get sync rc: %d", rc);
+-				return -EINVAL;
++				return rc;
+ 			}
+ 		}
+ 		return 0;
+diff --git a/soc-repo/qcom/opensource/camera-kernel/drivers/cam_sensor_module/cam_tpg/cam_tpg_dev.c b/soc-repo/qcom/opensource/camera-kernel/drivers/cam_sensor_module/cam_tpg/cam_tpg_dev.c
+--- a/soc-repo/qcom/opensource/camera-kernel/drivers/cam_sensor_module/cam_tpg/cam_tpg_dev.c
++++ b/soc-repo/qcom/opensource/camera-kernel/drivers/cam_sensor_module/cam_tpg/cam_tpg_dev.c
+@@ -320,19 +320,23 @@
+ 	rc = tpg_register_cpas_client(tpg_dev, dev);
+ 	if (rc < 0) {
+ 		CAM_ERR(CAM_TPG, "cpas register failed");
+-		goto release_subdev;
++		goto release_soc;
+ 	}
+ 	tpg_crm_intf_init(tpg_dev);
+ 	rc = cam_tpg_hw_layer_init(tpg_dev, dev);
+ 	if (rc < 0) {
+ 		CAM_ERR(CAM_TPG, "Hw layer init failed");
+-		goto release_subdev;
++		cam_cpas_unregister_client(tpg_dev->cpas_handle);
++		goto release_soc;
+ 	}
+ 
+ 	platform_set_drvdata(pdev, tpg_dev);
+ 
+ 	return rc;
+ 
++release_soc:
++	if (!tpg_dev->hw_no_ops)
++		cam_soc_util_release_platform_resource(&tpg_dev->soc_info);
+ release_subdev:
+ 	cam_unregister_subdev(&(tpg_dev->tpg_subdev));
+ bind_error_exit:
+diff --git a/soc-repo/qcom/opensource/camera-kernel/drivers/cam_sync/cam_sync.c b/soc-repo/qcom/opensource/camera-kernel/drivers/cam_sync/cam_sync.c
+--- a/soc-repo/qcom/opensource/camera-kernel/drivers/cam_sync/cam_sync.c
++++ b/soc-repo/qcom/opensource/camera-kernel/drivers/cam_sync/cam_sync.c
+@@ -2898,6 +2898,8 @@
+ {
+ 	int i;
+ 
++	/* Other components have stopped producing sync callbacks. */
++	destroy_workqueue(sync_dev->work_queue);
+ 	v4l2_device_unregister(sync_dev->vdev->v4l2_dev);
+ 	cam_sync_media_controller_cleanup(sync_dev);
+ #if IS_ENABLED(CONFIG_TARGET_SYNX_ENABLE)
+diff --git a/soc-repo/qcom/opensource/camera-kernel/drivers/cam_sync/cam_sync_synx.c b/soc-repo/qcom/opensource/camera-kernel/drivers/cam_sync/cam_sync_synx.c
+--- a/soc-repo/qcom/opensource/camera-kernel/drivers/cam_sync/cam_sync_synx.c
++++ b/soc-repo/qcom/opensource/camera-kernel/drivers/cam_sync/cam_sync_synx.c
+@@ -764,7 +764,7 @@
+ 	params.id = SYNX_CLIENT_NATIVE;
+ 	g_cam_synx_obj_dev->session_handle = synx_initialize(&params);
+ 
+-	if (!g_cam_synx_obj_dev->session_handle) {
++	if (IS_ERR_OR_NULL(g_cam_synx_obj_dev->session_handle)) {
+ 		CAM_ERR(CAM_SYNX, "Synx session initialization failed");
+ 		return -EINVAL;
+ 	}
+diff --git a/soc-repo/qcom/opensource/camera-kernel/drivers/cam_utils/cam_soc_util.c b/soc-repo/qcom/opensource/camera-kernel/drivers/cam_utils/cam_soc_util.c
+--- a/soc-repo/qcom/opensource/camera-kernel/drivers/cam_utils/cam_soc_util.c
++++ b/soc-repo/qcom/opensource/camera-kernel/drivers/cam_utils/cam_soc_util.c
+@@ -3506,7 +3506,7 @@
+ 		soc_info->reg_map[i].size = 0;
+ 	}
+ 
+-	for (i = soc_info->irq_count; i >= 0; i--) {
++	for (i = (int)soc_info->irq_count - 1; i >= 0; i--) {
+ 		if (soc_info->irq_num[i] > 0) {
+ 			if (cam_presil_mode_enabled()) {
+ 				if (cam_soc_util_is_presil_address_space(

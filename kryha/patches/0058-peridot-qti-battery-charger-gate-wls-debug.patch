@@ -1,0 +1,46 @@
+diff --git a/soc-repo/drivers/power/supply/qti_battery_charger-main.c b/soc-repo/drivers/power/supply/qti_battery_charger-main.c
+--- a/soc-repo/drivers/power/supply/qti_battery_charger-main.c
++++ b/soc-repo/drivers/power/supply/qti_battery_charger-main.c
+@@ -4369,6 +4369,8 @@
+ 
+ QTI_CHARGER_TYPE_RO_SHOW(wireless_type, wls, PSY_TYPE_WLS, WLS_ADAP_TYPE);
+ 
++/* Wireless RX debug queries require a populated ADSP RX interface. */
++#if defined(CONFIG_MI_WIRELESS)
+ static ssize_t wls_debug_store(const struct class *c,
+ 					const struct class_attribute *attr,
+ 					const char *buf, size_t count)
+@@ -4395,6 +4397,7 @@
+ 		return rc;
+ 	return count;
+ }
++#endif
+ 
+ /*
+  * SOH and serial subtypes share storage. Hold the request lock through
+@@ -4430,6 +4433,7 @@
+ 				   CHG_DEBUG_DATA_LEN, false, buf);
+ }
+ 
++#if defined(CONFIG_MI_WIRELESS)
+ static ssize_t wls_debug_show(const struct class *c,
+ 					const struct class_attribute *attr, char *buf)
+ {
+@@ -4439,6 +4443,7 @@
+ 				  bcdev->wls_debug_data, buf);
+ }
+ static CLASS_ATTR_RW(wls_debug);
++#endif
+ 
+ static ssize_t charge_control_en_store(const struct class *c,
+ 				const struct class_attribute *attr,
+@@ -10597,7 +10602,9 @@
+ 	&class_attr_wireless_fw_crc.attr,
+ 	&class_attr_wireless_fw_update_time_ms.attr,
+ 	&class_attr_wireless_type.attr,
++#if defined(CONFIG_MI_WIRELESS)
+ 	&class_attr_wls_debug.attr,
++#endif
+ 	&class_attr_ship_mode_en.attr,
+ 	&class_attr_restrict_chg.attr,
+ 	&class_attr_restrict_cur.attr,

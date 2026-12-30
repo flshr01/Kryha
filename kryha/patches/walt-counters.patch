@@ -1,0 +1,135 @@
+diff --git a/soc-repo/kernel/sched/walt/walt_cpufreq_cycle_cntr_driver.c b/soc-repo/kernel/sched/walt/walt_cpufreq_cycle_cntr_driver.c
+--- a/soc-repo/kernel/sched/walt/walt_cpufreq_cycle_cntr_driver.c
++++ b/soc-repo/kernel/sched/walt/walt_cpufreq_cycle_cntr_driver.c
+@@ -7,6 +7,7 @@
+ #include <linux/module.h>
+ #include <linux/of_address.h>
+ #include <linux/of_platform.h>
++#include <linux/overflow.h>
+ #include <linux/platform_device.h>
+ #include <linux/topology.h>
+ 
+@@ -57,16 +58,10 @@
+ 	val = readl_relaxed(data->base +
+ 					soc_data->reg_cycle_cntr + offset);
+ 
+-	if (val < cpu_counter->prev_cycle_counter) {
+-		/* Handle counter overflow */
+-		cpu_counter->total_cycle_counter += UINT_MAX -
+-			cpu_counter->prev_cycle_counter + val;
+-		cpu_counter->prev_cycle_counter = val;
+-	} else {
+-		cpu_counter->total_cycle_counter += val -
+-			cpu_counter->prev_cycle_counter;
+-		cpu_counter->prev_cycle_counter = val;
+-	}
++	/* One tick separates 0xffffffff and 0, just like any two neighbours. */
++	cpu_counter->total_cycle_counter +=
++		wrapping_sub(u32, val, cpu_counter->prev_cycle_counter);
++	cpu_counter->prev_cycle_counter = val;
+ 	cycle_counter_ret = cpu_counter->total_cycle_counter;
+ 	spin_unlock_irqrestore(&cpu_counter->lock, flags);
+ 
+diff --git a/soc-repo/kernel/sched/walt/walt_cycles.c b/soc-repo/kernel/sched/walt/walt_cycles.c
+--- a/soc-repo/kernel/sched/walt/walt_cycles.c
++++ b/soc-repo/kernel/sched/walt/walt_cycles.c
+@@ -3,6 +3,7 @@
+  * Copyright (c) 2021, The Linux Foundation. All rights reserved.
+  */
+ 
++#include <linux/math64.h>
+ #include <trace/hooks/cpufreq.h>
+ 
+ #include "walt.h"
+@@ -17,45 +18,42 @@
+ 
+ static DEFINE_PER_CPU(struct walt_cpu_cycle, walt_cc);
+ 
++/* Caller holds wcc->lock. A remote rq can supply a timestamp sampled
++ * just before a concurrent CPUFreq transition. Never extrapolate backwards.
++ * Keep the existing Q20 multiplier but allow long gaps between transitions.
++ */
++static inline u64 walt_elapsed_cycles(const struct walt_cpu_cycle *wcc, u64 wc)
++{
++	if (wc <= wcc->last_time_ns)
++		return 0;
++
++	return mul_u64_u32_shr(wc - wcc->last_time_ns, wcc->mult_fact, 20);
++}
++
+ static u64 walt_compute_cpu_cycles(struct walt_cpu_cycle *wcc, u64 wc)
+ {
+ 	unsigned long flags;
+-	u64 delta;
+ 	u64 ret;
+ 
+-	/*
+-	 * freq is in KHz. so multiply by 1000.
+-	 * time in nsec. so divide by NSEC_PER_SEC.
+-	 *
+-	 * cycles = (freq * 1000) * (t/10^9)
+-	 *        = (freq * t)/10^6
+-	 *
+-	 */
+ 	read_lock_irqsave(&wcc->lock, flags);
+-	delta = wc - wcc->last_time_ns;
+-	ret = wcc->cycles + ((delta * wcc->mult_fact) >> 20);
++	ret = wcc->cycles + walt_elapsed_cycles(wcc, wc);
+ 	read_unlock_irqrestore(&wcc->lock, flags);
+ 
+ 	return ret;
+ }
+ 
+-static void update_walt_compute_cpu_cycles(struct walt_cpu_cycle *wcc, u64 wc)
++static void update_walt_compute_cpu_cycles(struct walt_cpu_cycle *wcc, u64 wc,
++					   unsigned int khz, unsigned int mult)
+ {
+ 	unsigned long flags;
+-	u64 delta;
+ 
+-	/*
+-	 * freq is in KHz. so multiply by 1000.
+-	 * time in nsec. so divide by NSEC_PER_SEC.
+-	 *
+-	 * cycles = (freq * 1000) * (t/10^9)
+-	 *        = (freq * t)/10^6
+-	 *
+-	 */
+ 	write_lock_irqsave(&wcc->lock, flags);
+-	delta = wc - wcc->last_time_ns;
+-	wcc->cycles += (delta * wcc->mult_fact) >> 20;
+-	wcc->last_time_ns = wc;
++	if (wc >= wcc->last_time_ns) {
++		wcc->cycles += walt_elapsed_cycles(wcc, wc);
++		wcc->last_time_ns = wc;
++		wcc->cur_freq_khz = khz;
++		wcc->mult_fact = mult;
++	}
+ 	write_unlock_irqrestore(&wcc->lock, flags);
+ }
+ 
+@@ -75,21 +73,15 @@
+ 	struct walt_cpu_cycle *wcc;
+ 	u64 wc;
+ 	unsigned int mult_fact;
++	unsigned int khz = policy->cur;
+ 
+ 	wc = sched_clock();
+-	for_each_cpu(i, policy->related_cpus) {
+-		wcc = &per_cpu(walt_cc, i);
+-		update_walt_compute_cpu_cycles(wcc, wc);
+-		wcc->cur_freq_khz = policy->cur;
+-	}
+-
+-	mult_fact = (policy->cur << SCHED_CAPACITY_SHIFT)/1000;
++	mult_fact = (khz << SCHED_CAPACITY_SHIFT)/1000;
+ 	mult_fact = (mult_fact << SCHED_CAPACITY_SHIFT)/1000;
+ 	for_each_cpu(i, policy->related_cpus) {
+ 		wcc = &per_cpu(walt_cc, i);
+-		wcc->mult_fact = mult_fact;
++		update_walt_compute_cpu_cycles(wcc, wc, khz, mult_fact);
+ 	}
+-
+ }
+ 
+ void walt_cycle_counter_init(void)

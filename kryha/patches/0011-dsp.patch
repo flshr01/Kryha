@@ -1,0 +1,607 @@
+Subject: [PATCH] peridot: bound boot traces for FastRPC, PAS, VIDC and audio
+
+diff --git a/soc-repo/drivers/remoteproc/qcom_q6v5.c b/soc-repo/drivers/remoteproc/qcom_q6v5.c
+index bb68564..0b99405 100644
+--- a/soc-repo/drivers/remoteproc/qcom_q6v5.c
++++ b/soc-repo/drivers/remoteproc/qcom_q6v5.c
+@@ -8,6 +8,7 @@
+  * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+  */
+ #include <linux/glob.h>
++#include <linux/peridot_b3_diag_dsp.h>
+ #include <linux/kernel.h>
+ #include <linux/platform_device.h>
+ #include <linux/interconnect.h>
+@@ -407,6 +408,7 @@ static irqreturn_t q6v5_wdog_interrupt(int irq, void *data)
+ 		return IRQ_HANDLED;
+ 	}
+ 
++	b3d_fault("q6=watchdog reason_slot=%d", (int)q6v5->crash_reason);
+ 	dev_err(q6v5->dev, "rproc crash at cycle:%llu, recovery state: %s\n",
+ 		get_cycles(),
+ 		q6v5->rproc->recovery_disabled ? "disabled and lead to device crash" :
+@@ -456,6 +458,7 @@ static irqreturn_t q6v5_fatal_interrupt(int irq, void *data)
+ 	if (!q6v5->running)
+ 		return IRQ_HANDLED;
+ 
++	b3d_fault("q6=fatal reason_slot=%d", (int)q6v5->crash_reason);
+ 	dev_err(q6v5->dev, "rproc crash at cycle:%llu, recovery state: %s\n",
+ 		get_cycles(),
+ 		q6v5->rproc->recovery_disabled ? "disabled and lead to device crash" :
+@@ -507,6 +510,7 @@ static irqreturn_t q6v5_ready_interrupt(int irq, void *data)
+ 	struct qcom_q6v5 *q6v5 = data;
+ 
+ 	complete(&q6v5->start_done);
++	b3d_note("q6=ready reason_slot=%d", (int)q6v5->crash_reason);
+ 
+ 	if (q6v5->early_boot && !completion_done(&q6v5->subsys_booted))
+ 		complete(&q6v5->subsys_booted);
+diff --git a/soc-repo/drivers/remoteproc/qcom_q6v5_pas.c b/soc-repo/drivers/remoteproc/qcom_q6v5_pas.c
+index 0849823..732d87e 100644
+--- a/soc-repo/drivers/remoteproc/qcom_q6v5_pas.c
++++ b/soc-repo/drivers/remoteproc/qcom_q6v5_pas.c
+@@ -9,6 +9,7 @@
+  */
+ 
+ #include <linux/clk.h>
++#include <linux/peridot_b3_diag_dsp.h>
+ #include <linux/delay.h>
+ #include <linux/debugfs.h>
+ #include <linux/dma-mapping.h>
+@@ -439,6 +440,7 @@ static int adsp_load(struct rproc *rproc, const struct firmware *fw)
+ 	struct device *dev = NULL;
+ 	int i, idx, ret = 0;
+ 
++	b3d_note("pas=load id=%d", adsp->pas_id);
+ 	trace_rproc_qcom_event(dev_name(adsp->dev), "adsp_load", "enter");
+ 
+ 	if (adsp->dma_phys_below_32b)
+@@ -452,7 +454,9 @@ static int adsp_load(struct rproc *rproc, const struct firmware *fw)
+ 
+ 	qcom_q6v5_pas_set_bw(&adsp->q6v5, UINT_MAX, UINT_MAX);
+ 	if (adsp->dtb_pas_id) {
++		b3d_note("pas=dtb_req id=%d", adsp->pas_id);
+ 		ret = request_firmware(&adsp->dtb_firmware, adsp->dtb_firmware_name, adsp->dev);
++		b3d_note("pas=dtb_ret id=%d rc=%d", adsp->pas_id, ret);
+ 		if (ret) {
+ 			dev_err(adsp->dev, "request_firmware failed for %s: %d\n",
+ 				adsp->dtb_firmware_name, ret);
+@@ -587,6 +591,7 @@ release_dtb_firmware:
+ 		release_firmware(adsp->dtb_firmware);
+ 
+ exit_load:
++	b3d_note("pas=load_ret id=%d rc=%d", adsp->pas_id, ret);
+ 	trace_rproc_qcom_event(dev_name(adsp->dev), "adsp_load", "exit");
+ 	qcom_q6v5_pas_set_bw(&adsp->q6v5, 0, 0);
+ 
+@@ -920,6 +925,7 @@ static int adsp_start(struct rproc *rproc)
+ 	bool auth_reset_ret = false;
+ 	int ret, err, i;
+ 
++	b3d_note("pas=start id=%d", adsp->pas_id);
+ 	trace_rproc_qcom_event(dev_name(adsp->dev), "adsp_start", "enter");
+ 
+ 	if (adsp->check_status)
+@@ -985,7 +991,12 @@ static int adsp_start(struct rproc *rproc)
+ 	trace_rproc_qcom_event(dev_name(adsp->dev), "dtb_auth_reset", "enter");
+ 
+ 	if (adsp->dtb_pas_id) {
++		b3d_note("pas=dtb_auth id=%d", adsp->pas_id);
+ 		ret = qcom_scm_pas_auth_and_reset(adsp->dtb_pas_id);
++		if (ret)
++			b3d_fault("pas=dtb_auth_ret id=%d rc=%d", adsp->pas_id, ret);
++		else
++			b3d_note("pas=dtb_auth_ret id=%d rc=0", adsp->pas_id);
+ 		if (ret)
+ 			panic("Panicking, auth and reset failed for remoteproc %s dtb ret=%d\n",
+ 				rproc->name, ret);
+@@ -1015,14 +1026,18 @@ static int adsp_start(struct rproc *rproc)
+ 
+ 	trace_rproc_qcom_event(dev_name(adsp->dev), "Q6_firmware_loading", "enter");
+ 
++	b3d_note("pas=fw_init id=%d", adsp->pas_id);
+ 	ret = qcom_mdt_pas_init(adsp->dev, adsp->firmware, rproc->firmware, adsp->pas_id,
+ 				adsp->mem_phys, &adsp->pas_metadata, adsp->dma_phys_below_32b);
++	b3d_note("pas=fw_init_ret id=%d rc=%d", adsp->pas_id, ret);
+ 	if (ret)
+ 		goto disable_regulator;
+ 
++	b3d_note("pas=fw_load id=%d", adsp->pas_id);
+ 	ret = qcom_mdt_load_no_init(adsp->dev, adsp->firmware, rproc->firmware, adsp->pas_id,
+ 				    adsp->mem_region, adsp->mem_phys, adsp->mem_size,
+ 				    &adsp->mem_reloc);
++	b3d_note("pas=fw_ret id=%d rc=%d", adsp->pas_id, ret);
+ 	if (ret)
+ 		goto unlock_pas_metadata;
+ 
+@@ -1030,7 +1045,12 @@ static int adsp_start(struct rproc *rproc)
+ 	adsp_add_coredump_segments(adsp, adsp->firmware);
+ 	trace_rproc_qcom_event(dev_name(adsp->dev), "Q6_auth_reset", "enter");
+ 
++	b3d_note("pas=auth id=%d", adsp->pas_id);
+ 	ret = qcom_scm_pas_auth_and_reset(adsp->pas_id);
++	if (ret)
++		b3d_fault("pas=auth_ret id=%d rc=%d", adsp->pas_id, ret);
++	else
++		b3d_note("pas=auth_ret id=%d rc=0", adsp->pas_id);
+ 
+ 	trace_rproc_qcom_event(dev_name(adsp->dev), "Q6_auth_reset", "exit");
+ 	if (ret)
+@@ -1039,7 +1059,12 @@ static int adsp_start(struct rproc *rproc)
+ 	trace_rproc_qcom_event(dev_name(adsp->dev), "Q6_auth_reset", "exit");
+ 
+ 	if (!qcom_pil_timeouts_disabled()) {
++		b3d_note("pas=ready_wait id=%d", adsp->pas_id);
+ 		ret = qcom_q6v5_wait_for_start(&adsp->q6v5, msecs_to_jiffies(5000));
++		if (ret)
++			b3d_fault("pas=ready_ret id=%d rc=%d", adsp->pas_id, ret);
++		else
++			b3d_note("pas=ready_ret id=%d rc=0", adsp->pas_id);
+ 		if (rproc->recovery_disabled && ret)
+ 			panic("Panicking, remoteproc %s failed to bootup.\n", adsp->rproc->name);
+ 		else if (ret == -ETIMEDOUT) {
+@@ -1064,6 +1089,10 @@ unlock_pas_metadata:
+ 		err = qcom_scm_pas_shutdown(adsp->pas_id);
+ 		if (err && adsp->decrypt_shutdown)
+ 			err = adsp_shutdown_poll_decrypt(adsp);
++		if (err)
++			b3d_fault("pas=unlock_ret id=%d rc=%d", adsp->pas_id, err);
++		else
++			b3d_note("pas=unlock_ret id=%d rc=0", adsp->pas_id);
+ 		if (err)
+ 			panic("Panicking, remoteproc %s failed to unlock pas_metadata.\n",
+ 			      rproc->name);
+@@ -1120,6 +1149,7 @@ exit_start:
+ 	qcom_q6v5_pas_set_bw(&adsp->q6v5, 0, 0);
+ 	/* Remove pointer to the loaded firmware, only valid in adsp_load() & adsp_start() */
+ 	adsp->firmware = NULL;
++	b3d_note("pas=start_ret id=%d rc=%d", adsp->pas_id, ret);
+ 	trace_rproc_qcom_event(dev_name(adsp->dev), "adsp_start", "exit");
+ 	return ret;
+ }
+@@ -2430,7 +2460,9 @@ static int adsp_probe(struct platform_device *pdev)
+ 		}
+ 	}
+ 
++	b3d_note("pas=add id=%d auto=%d", adsp->pas_id, (int)rproc->auto_boot);
+ 	ret = rproc_add(rproc);
++	b3d_note("pas=add_ret id=%d rc=%d", adsp->pas_id, ret);
+ 	if (ret)
+ 		goto destroy_minidump_dev;
+ 
+diff --git a/soc-repo/include/linux/peridot_b3_diag_dsp.h b/soc-repo/include/linux/peridot_b3_diag_dsp.h
+new file mode 100644
+index 0000000..48b0612
+--- /dev/null
++++ b/soc-repo/include/linux/peridot_b3_diag_dsp.h
+@@ -0,0 +1,27 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++#ifndef _PERIDOT_B3_DIAG_DSP_H
++#define _PERIDOT_B3_DIAG_DSP_H
++
++#include <linux/atomic.h>
++#include <linux/ktime.h>
++#include <linux/printk.h>
++
++/* One small quota per translation unit. No new workqueue or I/O in probe. */
++static inline bool peridot_b3_dsp_trace(void)
++{
++	static atomic_t remaining = ATOMIC_INIT(80);
++
++	return ktime_get_boot_fast_ns() < 120ULL * NSEC_PER_SEC &&
++		atomic_dec_if_positive(&remaining) >= 0;
++}
++
++#define b3d_note(fmt, ...) do { \
++	if (peridot_b3_dsp_trace()) \
++		printk(KERN_INFO "F6B3 " fmt "\n", ##__VA_ARGS__); \
++} while (0)
++#define b3d_fault(fmt, ...) do { \
++	if (peridot_b3_dsp_trace()) \
++		printk(KERN_ERR "F6B3 " fmt "\n", ##__VA_ARGS__); \
++} while (0)
++
++#endif
+diff --git a/soc-repo/vendor/audio/asoc/codecs/lpass-cdc/lpass-cdc.c b/soc-repo/vendor/audio/asoc/codecs/lpass-cdc/lpass-cdc.c
+index dc9ebd2..d9098fd 100644
+--- a/soc-repo/vendor/audio/asoc/codecs/lpass-cdc/lpass-cdc.c
++++ b/soc-repo/vendor/audio/asoc/codecs/lpass-cdc/lpass-cdc.c
+@@ -4,6 +4,7 @@
+  */
+ 
+ #include <linux/of_platform.h>
++#include <linux/peridot_b3_diag_dsp.h>
+ #include <linux/module.h>
+ #include <linux/io.h>
+ #include <linux/init.h>
+@@ -1542,6 +1543,7 @@ static int lpass_cdc_probe(struct platform_device *pdev)
+ 
+ 	/* Register LPASS core hw vote */
+ 	lpass_core_hw_vote = devm_clk_get(&pdev->dev, "lpass_core_hw_vote");
++	b3d_note("lpass=core_vote rc=%d", PTR_ERR_OR_ZERO(lpass_core_hw_vote));
+ 	if (IS_ERR(lpass_core_hw_vote)) {
+ 		ret = PTR_ERR(lpass_core_hw_vote);
+ 		dev_dbg(&pdev->dev, "%s: clk get %s failed %d\n",
+@@ -1553,6 +1555,7 @@ static int lpass_cdc_probe(struct platform_device *pdev)
+ 
+ 	/* Register LPASS audio hw vote */
+ 	lpass_audio_hw_vote = devm_clk_get(&pdev->dev, "lpass_audio_hw_vote");
++	b3d_note("lpass=audio_vote rc=%d", PTR_ERR_OR_ZERO(lpass_audio_hw_vote));
+ 	if (IS_ERR(lpass_audio_hw_vote)) {
+ 		ret = PTR_ERR(lpass_audio_hw_vote);
+ 		dev_dbg(&pdev->dev, "%s: clk get %s failed %d\n",
+diff --git a/soc-repo/vendor/audio/asoc/codecs/pa_combine/src/aw882xx/aw882xx.c b/soc-repo/vendor/audio/asoc/codecs/pa_combine/src/aw882xx/aw882xx.c
+index 972b1ac..3309f6c 100644
+--- a/soc-repo/vendor/audio/asoc/codecs/pa_combine/src/aw882xx/aw882xx.c
++++ b/soc-repo/vendor/audio/asoc/codecs/pa_combine/src/aw882xx/aw882xx.c
+@@ -14,6 +14,7 @@
+ 
+ /*#define DEBUG*/
+ #include <linux/module.h>
++#include <linux/peridot_b3_diag_dsp.h>
+ #include <linux/i2c.h>
+ #include <sound/core.h>
+ #include <sound/pcm.h>
+@@ -830,7 +831,9 @@ static void aw882xx_request_firmware(struct work_struct *work) {
+   struct aw_container *aw_cfg = NULL;
+ 
+   aw882xx->fw_status = AW_DEV_FW_FAILED;
++  b3d_note("amp=acf retry=%d", (int)aw882xx->fw_retry_cnt);
+   ret = request_firmware(&cont, ACF_BIN_NAME, aw882xx->dev);
++  b3d_note("amp=acf_ret rc=%d present=%d", ret, !!cont);
+   if ((ret) || (!cont)) {
+     aw_dev_info(aw882xx->dev, "load [%s] failed!", ACF_BIN_NAME);
+     if (aw882xx->fw_retry_cnt == AW_READ_CHIPID_RETRIES) {
+@@ -862,6 +865,7 @@ static void aw882xx_request_firmware(struct work_struct *work) {
+     memcpy(aw_cfg->data, cont->data, cont->size);
+     release_firmware(cont);
+     ret = aw882xx_dev_parse_check_acf(aw_cfg);
++    b3d_note("amp=parse_ret rc=%d", ret);
+     if (ret) {
+       aw_dev_err(aw882xx->dev, "Load [%s] failed ....!", ACF_BIN_NAME);
+       vfree(aw_cfg);
+@@ -880,6 +884,7 @@ static void aw882xx_request_firmware(struct work_struct *work) {
+   mutex_lock(&aw882xx->lock);
+   /*aw device init*/
+   ret = aw882xx_device_init(aw882xx->aw_pa, aw_cfg);
++  b3d_note("amp=device_ret rc=%d", ret);
+   if (ret < 0) {
+     aw_dev_info(aw882xx->dev, "dev init failed");
+     mutex_unlock(&aw882xx->lock);
+@@ -2441,6 +2446,7 @@ static int aw882xx_i2c_probe(struct i2c_client *i2c) {
+   struct aw882xx *aw882xx = NULL;
+   struct device_node *np = i2c->dev.of_node;
+ 
++  b3d_note("amp=probe");
+   aw_pr_info("enter addr=0x%x", i2c->addr);
+ 
+   if (!i2c_check_functionality(i2c->adapter, I2C_FUNC_I2C)) {
+@@ -2450,7 +2456,9 @@ static int aw882xx_i2c_probe(struct i2c_client *i2c) {
+ 
+   if (!check_smartpa_type("aw882xx")) {
+     aw_dev_err(&i2c->dev, "other smartpa type already set, no need to probe");
++    b3d_note("amp=fs19xx");
+     ret = exfsm_i2c_probe(i2c);
++    b3d_note("amp=fs19xx_ret rc=%d", ret);
+     return ret;
+   }
+ 
+@@ -2501,7 +2509,9 @@ static int aw882xx_i2c_probe(struct i2c_client *i2c) {
+         gpio_free(aw882xx->spksw_gpio);
+       }
+       devm_kfree(&i2c->dev, aw882xx);
++      b3d_note("amp=fs19xx");
+       ret = exfsm_i2c_probe(i2c);
++      b3d_note("amp=fs19xx_ret rc=%d", ret);
+       return ret;
+     }
+   }
+@@ -2517,7 +2527,9 @@ static int aw882xx_i2c_probe(struct i2c_client *i2c) {
+   aw882xx_interrupt_init(aw882xx);
+ 
+   /*codec register*/
++  b3d_note("amp=codec");
+   ret = aw_componet_codec_register(aw882xx);
++  b3d_note("amp=codec_ret rc=%d", ret);
+   if (ret) {
+     aw_dev_err(&i2c->dev, "codec register failed");
+     return ret;
+diff --git a/soc-repo/vendor/audio/asoc/pineapple.c b/soc-repo/vendor/audio/asoc/pineapple.c
+index 17eeb68..2e37ee0 100644
+--- a/soc-repo/vendor/audio/asoc/pineapple.c
++++ b/soc-repo/vendor/audio/asoc/pineapple.c
+@@ -5,6 +5,7 @@
+  */
+ 
+ #include <linux/clk.h>
++#include <linux/peridot_b3_diag_dsp.h>
+ #include <linux/delay.h>
+ #include <linux/gpio.h>
+ #include <linux/of_gpio.h>
+@@ -2525,6 +2526,8 @@ static int msm_asoc_machine_probe(struct platform_device *pdev)
+ 	 */
+ 	expected = msm_smartpa_expected_count();
+ 	if (smartpa_count < expected) {
++		b3d_note("lpass=wait_amp have=%d need=%d",
++			 READ_ONCE(smartpa_count), expected);
+ 		dev_dbg(&pdev->dev, "%s: waiting for SmartPA %d/%d\n",
+ 			__func__, smartpa_count, expected);
+ 		return -EPROBE_DEFER;
+@@ -2573,6 +2576,7 @@ static int msm_asoc_machine_probe(struct platform_device *pdev)
+ 
+ 	ret = msm_populate_dai_link_component_of_node(card);
+ 	if (ret) {
++		b3d_note("lpass=dai_defer rc=%d", ret);
+ 		ret = -EPROBE_DEFER;
+ 		goto err;
+ 	}
+@@ -2580,7 +2584,9 @@ static int msm_asoc_machine_probe(struct platform_device *pdev)
+ 	/* parse upd configuration */
+ 	msm_parse_upd_configuration(pdev, pdata);
+ 
++	b3d_note("lpass=card");
+ 	ret = devm_snd_soc_register_card(&pdev->dev, card);
++	b3d_note("lpass=card_ret rc=%d", ret);
+ 	if (ret == -EPROBE_DEFER) {
+ 		if (codec_reg_done)
+ 			ret = -EINVAL;
+diff --git a/soc-repo/vendor/dsp/dsp/adsprpc.c b/soc-repo/vendor/dsp/dsp/adsprpc.c
+index b4dce0c..807cfc0 100644
+--- a/soc-repo/vendor/dsp/dsp/adsprpc.c
++++ b/soc-repo/vendor/dsp/dsp/adsprpc.c
+@@ -12,6 +12,7 @@
+  */
+ 
+ #include <linux/dma-buf.h>
++#include <linux/peridot_b3_diag_dsp.h>
+ #include <linux/dma-mapping.h>
+ #include <linux/qcom-dma-mapping.h>
+ #include <linux/slab.h>
+@@ -8195,6 +8196,7 @@ static int fastrpc_cb_probe(struct device *dev)
+ 	int err = 0, cid = -1, i = 0;
+ 	u32 sharedcb_count = 0, j = 0;
+ 	uint32_t dma_addr_pool[2] = {0, 0};
++	int b3d_cb = -1, b3d_dma32 = 0, b3d_dma64 = 0;
+ 
+ 	VERIFY(err, NULL != (name = of_get_property(dev->of_node,
+ 					 "label", NULL)));
+@@ -8244,11 +8246,15 @@ static int fastrpc_cb_probe(struct device *dev)
+ 			sizeof(*sess->smmu.dev->dma_parms), GFP_KERNEL);
+ 
+ 	/* Match the 6.12 FastRPC driver's bus limits for the SMMU CB. */
++	b3d_cb = (int)sess->smmu.cb;
++	b3d_note("frpc=cb cid=%d cb=%d", cid, b3d_cb);
+ 	err = dma_set_mask(sess->smmu.dev, DMA_BIT_MASK(32));
++	b3d_dma32 = err;
+ 	if (err)
+ 		dev_warn(sess->smmu.dev, "32-bit DMA mask failed with %d\n",
+ 			 err);
+ 	err = dma_set_mask(sess->smmu.dev->parent, DMA_BIT_MASK(64));
++	b3d_dma64 = err;
+ 	if (err)
+ 		dev_warn(sess->smmu.dev, "parent 64-bit DMA mask failed with %d\n",
+ 			 err);
+@@ -8376,6 +8382,11 @@ static int fastrpc_cb_probe(struct device *dev)
+ 		}
+ 	}
+ bail:
++	if (b3d_cb < 0)
++		b3d_note("frpc=cb_fail cid=%d rc=%d", cid, err);
++	else
++		b3d_note("frpc=cb_ret cid=%d cb=%d dma32=%d dma64=%d rc=%d",
++			 cid, b3d_cb, b3d_dma32, b3d_dma64, err);
+ 	return err;
+ genpool_add_bail:
+ 	gen_pool_destroy(gen_pool);
+@@ -8387,6 +8398,11 @@ iommu_map_bail:
+ 				buf->phys, buf->dma_attr);
+ dma_alloc_bail:
+ 	kfree(buf);
++	if (b3d_cb < 0)
++		b3d_note("frpc=cb_fail cid=%d rc=%d", cid, err);
++	else
++		b3d_note("frpc=cb_ret cid=%d cb=%d dma32=%d dma64=%d rc=%d",
++			 cid, b3d_cb, b3d_dma32, b3d_dma64, err);
+ 	return err;
+ }
+ 
+@@ -8651,9 +8667,11 @@ static int fastrpc_probe(struct platform_device *pdev)
+ 	if (err)
+ 		goto bail;
+ 
++	b3d_note("frpc=populate");
+ 	err = of_platform_populate(pdev->dev.of_node,
+ 					  fastrpc_match_table,
+ 					  NULL, &pdev->dev);
++	b3d_note("frpc=populate_ret rc=%d", err);
+ 	if (err)
+ 		goto bail;
+ bail:
+@@ -9181,7 +9199,9 @@ static int __init fastrpc_device_init(void)
+ 	}
+ 	me->fastrpc_bus_register = true;
+ 	fastrpc_lowest_capacity_corecount(me);
++	b3d_note("frpc=register");
+ 	VERIFY(err, 0 == platform_driver_register(&fastrpc_driver));
++	b3d_note("frpc=register_ret rc=%d", err);
+ 	if (err)
+ 		goto register_bail;
+ 	VERIFY(err, 0 == alloc_chrdev_region(&me->dev_no, 0, NUM_CHANNELS,
+@@ -9245,10 +9265,12 @@ static int __init fastrpc_device_init(void)
+ 			 * Allocate CMA memory for mini dump.
+ 			 * Ignore error as CMA node may not be available on all targets.
+ 			 */
++			b3d_note("frpc=cma");
+ 			err = fastrpc_alloc_cma_memory(&region_phys,
+ 								&region_vaddr,
+ 								MINI_DUMP_DBG_SIZE,
+ 								(unsigned long)attr);
++			b3d_note("frpc=cma_ret rc=%d", err);
+ #endif
+ 			if (err) {
+ 				ADSPRPC_WARN("CMA alloc failed err 0x%x\n", err);
+@@ -9278,7 +9300,9 @@ static int __init fastrpc_device_init(void)
+ 				__func__, gcinfo[i].subsys);
+ 	}
+ 
++	b3d_note("frpc=transport");
+ 	err = fastrpc_transport_init();
++	b3d_note("frpc=transport_ret rc=%d", err);
+ 	if (err)
+ 		goto device_create_bail;
+ 
+diff --git a/soc-repo/vendor/dsp/dsp/adsprpc_rpmsg.c b/soc-repo/vendor/dsp/dsp/adsprpc_rpmsg.c
+index b0099ba..86111cb 100644
+--- a/soc-repo/vendor/dsp/dsp/adsprpc_rpmsg.c
++++ b/soc-repo/vendor/dsp/dsp/adsprpc_rpmsg.c
+@@ -4,6 +4,7 @@
+  */
+ 
+ #include <linux/rpmsg.h>
++#include <linux/peridot_b3_diag_dsp.h>
+ #include <linux/of.h>
+ #include <linux/module.h>
+ #include "fastrpc_trace.h"
+@@ -105,6 +106,7 @@ static int fastrpc_rpmsg_probe(struct rpmsg_device *rpdev)
+ 	ADSPRPC_INFO("opened rpmsg channel for %s\n",
+ 		rpmsg_session_control[cid].subsys);
+ bail:
++	b3d_note("frpc=rpmsg cid=%d rc=%d", cid, err);
+ 	if (err)
+ 		ADSPRPC_ERR("rpmsg probe of %s cid %d failed\n",
+ 			rpdev->dev.parent->of_node->name, cid);
+diff --git a/soc-repo/vendor/video/driver/variant/iris33/src/msm_vidc_iris33.c b/soc-repo/vendor/video/driver/variant/iris33/src/msm_vidc_iris33.c
+index a9017e2..e0a05f6 100644
+--- a/soc-repo/vendor/video/driver/variant/iris33/src/msm_vidc_iris33.c
++++ b/soc-repo/vendor/video/driver/variant/iris33/src/msm_vidc_iris33.c
+@@ -5,6 +5,7 @@
+  */
+ 
+ #include <linux/delay.h>
++#include <linux/peridot_b3_diag_dsp.h>
+ #include <linux/reset.h>
+ #include <media/videobuf2-core.h>
+ 
+@@ -1136,6 +1137,7 @@ static int __noc_error_info_iris33(struct msm_vidc_core *core)
+ 	d_vpr_e("VCODEC_NOC_ERL_MAIN_ERRLOG3_HIGH:     %#x\n", val);
+ 	 */
+ 
++	b3d_fault("vidc=noc");
+ 	if (is_iris33_hw_power_collapsed(core)) {
+ 		d_vpr_e("%s: video hardware already power collapsed\n", __func__);
+ 		return rc;
+@@ -1167,6 +1169,7 @@ static int __noc_error_info_iris33(struct msm_vidc_core *core)
+ 
+ fail_deassert_xo_reset:
+ fail_assert_xo_reset:
++	b3d_fault("vidc=noc_fatal reset_rc=%d", rc);
+ 	MSM_VIDC_FATAL(true);
+ 	return rc;
+ }
+diff --git a/soc-repo/vendor/video/driver/vidc/src/firmware.c b/soc-repo/vendor/video/driver/vidc/src/firmware.c
+index 0484892..f249765 100644
+--- a/soc-repo/vendor/video/driver/vidc/src/firmware.c
++++ b/soc-repo/vendor/video/driver/vidc/src/firmware.c
+@@ -3,6 +3,7 @@
+  * Copyright (c) 2022-2025 Qualcomm Innovation Center, Inc. All rights reserved.
+  */
+ #include <linux/types.h>
++#include <linux/peridot_b3_diag_dsp.h>
+ #include <linux/list.h>
+ #include <linux/of_address.h>
+ #include <linux/version.h>
+@@ -81,7 +82,9 @@ static int __load_fw_to_memory(struct platform_device *pdev,
+ 	phys = res.start;
+ 	res_size = (size_t)resource_size(&res);
+ 
++	b3d_note("vidc=request");
+ 	rc = request_firmware(&firmware, firmware_name, &pdev->dev);
++	b3d_note("vidc=request_ret rc=%d", rc);
+ 	if (rc) {
+ 		d_vpr_e("%s: failed to request fw \"%s\", error %d\n",
+ 			__func__, firmware_name, rc);
+@@ -105,15 +108,19 @@ static int __load_fw_to_memory(struct platform_device *pdev,
+ 
+ 	/* prevent system suspend during fw_load */
+ 	pm_stay_awake(pdev->dev.parent);
++	b3d_note("vidc=mdt");
+ 	rc = qcom_mdt_load(&pdev->dev, firmware, firmware_name,
+ 			   pas_id, virt, phys, res_size, NULL);
+ 	pm_relax(pdev->dev.parent);
++	b3d_note("vidc=mdt_ret rc=%d", rc);
+ 	if (rc) {
+ 		d_vpr_e("%s: error %d loading fw \"%s\"\n",
+ 			__func__, rc, firmware_name);
+ 		goto exit;
+ 	}
++	b3d_note("vidc=auth");
+ 	rc = qcom_scm_pas_auth_and_reset(pas_id);
++	b3d_note("vidc=auth_ret rc=%d", rc);
+ 	if (rc) {
+ 		d_vpr_e("%s: error %d authenticating fw \"%s\"\n",
+ 			__func__, rc, firmware_name);
+diff --git a/soc-repo/vendor/video/driver/vidc/src/msm_vidc_probe.c b/soc-repo/vendor/video/driver/vidc/src/msm_vidc_probe.c
+index eb46412..88dbad7 100644
+--- a/soc-repo/vendor/video/driver/vidc/src/msm_vidc_probe.c
++++ b/soc-repo/vendor/video/driver/vidc/src/msm_vidc_probe.c
+@@ -5,6 +5,7 @@
+  */
+ 
+ #include <linux/of_platform.h>
++#include <linux/peridot_b3_diag_dsp.h>
+ #include <linux/component.h>
+ #include <linux/debugfs.h>
+ #include <linux/iommu.h>
+@@ -654,7 +655,9 @@ static int msm_vidc_component_master_bind(struct device *dev)
+ 	d_vpr_h("%s(): %s\n", __func__, dev_name(dev));
+ 
+ 	if (core->cb_count) {
++		b3d_note("vidc=bind");
+ 		rc = component_bind_all(dev, core);
++		b3d_note("vidc=bind_ret rc=%d", rc);
+ 		if (rc) {
+ 			d_vpr_e("%s: sub-device bind failed. rc %d\n", __func__, rc);
+ 			return rc;
+@@ -662,18 +665,22 @@ static int msm_vidc_component_master_bind(struct device *dev)
+ 	}
+ 
+ 	rc = msm_vidc_initialize_media(core);
++	b3d_note("vidc=media_ret rc=%d", rc);
+ 	if (rc) {
+ 		d_vpr_e("%s: media initialization failed\n", __func__);
+ 		return rc;
+ 	}
+ 
+ 	rc = venus_hfi_queue_init(core);
++	b3d_note("vidc=queue_ret rc=%d", rc);
+ 	if (rc) {
+ 		d_vpr_e("%s: interface queues init failed\n", __func__);
+ 		goto queues_deinit;
+ 	}
+ 
++	b3d_note("vidc=core");
+ 	rc = msm_vidc_core_init(core);
++	b3d_note("vidc=core_ret rc=%d", rc);
+ 	if (rc) {
+ 		d_vpr_e("%s: sys init failed\n", __func__);
+ 		goto queues_deinit;
+diff --git a/soc-repo/vendor/video/driver/vidc/src/resources.c b/soc-repo/vendor/video/driver/vidc/src/resources.c
+index b336914..1ff5b20 100644
+--- a/soc-repo/vendor/video/driver/vidc/src/resources.c
++++ b/soc-repo/vendor/video/driver/vidc/src/resources.c
+@@ -5,6 +5,7 @@
+  */
+ 
+ #include <linux/sort.h>
++#include <linux/peridot_b3_diag_dsp.h>
+ #include <linux/clk.h>
+ #include <linux/clk-provider.h>
+ #include <linux/delay.h>
+@@ -1632,6 +1633,7 @@ static int __reset_control_acquire_name(struct msm_vidc_core *core,
+ 		if (count >= 1000) {
+ 			d_vpr_e("%s: timeout acquiring video_xo_reset\n", __func__);
+ 			rc = -EINVAL;
++			b3d_fault("vidc=xo_timeout rc=%d", rc);
+ 			MSM_VIDC_FATAL(true);
+ 		}
+ #else

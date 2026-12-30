@@ -1,0 +1,17 @@
+diff --git a/soc-repo/vendor/wlan/qcacld-3.0/Kbuild b/soc-repo/vendor/wlan/qcacld-3.0/Kbuild
+--- a/soc-repo/vendor/wlan/qcacld-3.0/Kbuild
++++ b/soc-repo/vendor/wlan/qcacld-3.0/Kbuild
+@@ -5115,10 +5115,13 @@
+ ccflags-$(CONFIG_WLAN_SUPPORT_FLOW_PRIORTIZATION) += -DWLAN_SUPPORT_FLOW_PRIORTIZATION
+ ccflags-$(CONFIG_WLAN_SUPPORT_LAPB) += -DWLAN_SUPPORT_LAPB
+ ccflags-$(CONFIG_WLAN_HAPS_ENABLE) += -DWLAN_HAPS_ENABLE
++# Kryha supplies WALT separately and sets the feature in WLAN KCFLAGS.
++ifneq ($(wildcard $(srctree)/kernel/sched/walt/walt.c),)
+ found = $(shell if grep -qF "walt_get_cpus_taken" $(srctree)/kernel/sched/walt/walt.c; then echo "yes" ;else echo "no" ;fi;)
+ ifeq ($(findstring yes, $(found)), yes)
+ ccflags-y += -DWALT_GET_CPU_TAKEN_SUPPORT
+ endif
++endif
+ 
+ ifdef CONFIG_MAX_CLIENTS_ALLOWED
+ ccflags-y += -DWLAN_MAX_CLIENTS_ALLOWED=$(CONFIG_MAX_CLIENTS_ALLOWED)

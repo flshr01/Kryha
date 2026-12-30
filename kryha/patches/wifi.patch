@@ -1,0 +1,94 @@
+diff --git a/soc-repo/vendor/wlan/qca-wifi-host-cmn/dp/wifi3.0/dp_reo.c b/soc-repo/vendor/wlan/qca-wifi-host-cmn/dp/wifi3.0/dp_reo.c
+--- a/soc-repo/vendor/wlan/qca-wifi-host-cmn/dp/wifi3.0/dp_reo.c
++++ b/soc-repo/vendor/wlan/qca-wifi-host-cmn/dp/wifi3.0/dp_reo.c
+@@ -89,37 +89,42 @@
+ 		     struct hal_reo_cmd_params *params,
+ 		     void (*callback_fn), void *data)
+ {
+-	struct dp_reo_cmd_info *reo_cmd;
++	struct dp_reo_cmd_info *reo_cmd = NULL;
+ 	int num;
+-
+-	num = hal_reo_send_cmd(soc->hal_soc, soc->reo_cmd_ring.hal_srng, type,
+-			       params);
+-	if (num < 0)
+-		return QDF_STATUS_E_INVAL;
+-
+-	dp_reo_cmd_srng_event_record(soc, type, num);
+-
+-	if (num < 0) {
+-		return QDF_STATUS_E_FAILURE;
+-	}
+ 
+ 	if (callback_fn) {
+ 		reo_cmd = qdf_mem_malloc(sizeof(*reo_cmd));
+ 		if (!reo_cmd) {
+-			dp_err_log("alloc failed for REO cmd:%d!!",
+-				   type);
++			dp_err_log("alloc failed for REO cmd:%d!!", type);
+ 			return QDF_STATUS_E_NOMEM;
+ 		}
+-
+-		reo_cmd->cmd = num;
+ 		reo_cmd->cmd_type = type;
+ 		reo_cmd->handler = callback_fn;
+ 		reo_cmd->data = data;
++
++		/* The status ring can run on another CPU as soon as the
++		 * command is published. Serialize lookup until insertion.
++		 */
+ 		qdf_spin_lock_bh(&soc->rx.reo_cmd_lock);
+-		TAILQ_INSERT_TAIL(&soc->rx.reo_cmd_list, reo_cmd,
+-				  reo_cmd_list_elem);
++	}
++
++	num = hal_reo_send_cmd(soc->hal_soc, soc->reo_cmd_ring.hal_srng, type,
++			       params);
++	if (reo_cmd) {
++		if (num >= 0) {
++			reo_cmd->cmd = num;
++			TAILQ_INSERT_TAIL(&soc->rx.reo_cmd_list, reo_cmd,
++					  reo_cmd_list_elem);
++		}
+ 		qdf_spin_unlock_bh(&soc->rx.reo_cmd_lock);
+ 	}
++	if (num < 0) {
++		if (reo_cmd)
++			qdf_mem_free(reo_cmd);
++		return QDF_STATUS_E_INVAL;
++	}
++
++	dp_reo_cmd_srng_event_record(soc, type, num);
+ 
+ 	return QDF_STATUS_SUCCESS;
+ }
+@@ -181,19 +186,24 @@
+ 	struct dp_reo_cmd_info *reo_cmd = NULL;
+ 	struct dp_reo_cmd_info *tmp_cmd = NULL;
+ 	union hal_reo_status reo_status;
++	TAILQ_HEAD(, dp_reo_cmd_info) drained;
+ 
+ 	reo_status.queue_status.header.status =
+ 		HAL_REO_CMD_DRAIN;
+ 
++	/* As in normal completion, invoke callbacks outside reo_cmd_lock.
++	 * Stats submissions hold rx_hw_stats_lock before reo_cmd_lock.
++	 */
++	TAILQ_INIT(&drained);
+ 	qdf_spin_lock_bh(&soc->rx.reo_cmd_lock);
+-	TAILQ_FOREACH_SAFE(reo_cmd, &soc->rx.reo_cmd_list,
+-			reo_cmd_list_elem, tmp_cmd) {
+-		TAILQ_REMOVE(&soc->rx.reo_cmd_list, reo_cmd,
+-			reo_cmd_list_elem);
++	TAILQ_CONCAT(&drained, &soc->rx.reo_cmd_list, reo_cmd_list_elem);
++	qdf_spin_unlock_bh(&soc->rx.reo_cmd_lock);
++
++	TAILQ_FOREACH_SAFE(reo_cmd, &drained, reo_cmd_list_elem, tmp_cmd) {
++		TAILQ_REMOVE(&drained, reo_cmd, reo_cmd_list_elem);
+ 		reo_cmd->handler(soc, reo_cmd->data, &reo_status);
+ 		qdf_mem_free(reo_cmd);
+ 	}
+-	qdf_spin_unlock_bh(&soc->rx.reo_cmd_lock);
+ }
+ 
+ #ifdef DP_UMAC_HW_RESET_SUPPORT

@@ -1,0 +1,628 @@
+diff --git a/soc-repo/vendor/eva/msm/eva/cvp.c b/soc-repo/vendor/eva/msm/eva/cvp.c
+index 1b09870..5305b6c 100644
+--- a/soc-repo/vendor/eva/msm/eva/cvp.c
++++ b/soc-repo/vendor/eva/msm/eva/cvp.c
+@@ -4,6 +4,7 @@
+  * Copyright (c) 2023-2024, Qualcomm Innovation Center, Inc. All rights reserved.
+  */
+ 
++#include <linux/iommu.h>
+ #include <linux/debugfs.h>
+ #include <linux/dma-mapping.h>
+ #include <linux/init.h>
+@@ -128,6 +129,7 @@ static int msm_cvp_initialize_core(struct platform_device *pdev,
+ 
+ 	INIT_LIST_HEAD(&core->instances);
+ 	mutex_init(&core->lock);
++	mutex_init(&core->boot_lock);
+ 	mutex_init(&core->clk_lock);
+ 
+ 	core->state = CVP_CORE_UNINIT;
+@@ -241,52 +243,33 @@ static ssize_t boot_store(struct device *dev,
+ 			struct device_attribute *attr,
+ 			const char *buf, size_t count)
+ {
+-	int rc = 0, val = 0;
+-	static int booted;
++	struct msm_cvp_core *core = dev_get_drvdata(dev);
++	struct msm_cvp_inst *inst;
++	int val, close_rc, rc = 0;
+ 
+-	rc = kstrtoint(buf, 0, &val);
+-	if (rc || val < 0) {
+-		dprintk(CVP_WARN,
+-			"Invalid boot value: %s\n", buf);
++	if (!core)
++		return -ENODEV;
++	if (kstrtoint(buf, 0, &val) || (val != 1 && val != 2))
+ 		return -EINVAL;
++	mutex_lock(&core->boot_lock);
++	if (val == 1 && READ_ONCE(core->booted))
++		goto out;
++	inst = msm_cvp_open(val == 1 ? MSM_CVP_BOOT : MSM_CVP_USER, current);
++	if (!inst) {
++		rc = -EIO;
++		goto out;
+ 	}
+-
+-	if (val == 1 && booted == 0) {
+-		struct msm_cvp_inst *inst;
+-
+-		inst = msm_cvp_open(MSM_CVP_BOOT, current);
+-		if (!inst) {
+-			dprintk(CVP_ERR,
+-			"Failed to create cvp instance\n");
+-			return -ENOMEM;
+-		}
+-		rc = msm_cvp_close(inst);
+-		if (rc) {
+-			dprintk(CVP_ERR,
+-			"Failed to close cvp instance\n");
+-			return rc;
+-		}
+-	} else if (val == 2) {
+-		struct msm_cvp_inst *inst;
+-
+-		inst = msm_cvp_open(MSM_CVP_USER, current);
+-		if (!inst) {
+-			dprintk(CVP_ERR,
+-			"Failed to create eva instance\n");
+-			return -ENOMEM;
+-		}
++	if (val == 2)
+ 		rc = msm_cvp_session_create(inst);
+-		if (rc)
+-			dprintk(CVP_ERR, "Failed to create eva session\n");
+-
+-		rc = msm_cvp_close(inst);
+-		if (rc) {
+-			dprintk(CVP_ERR,
+-			"Failed to close eva instance\n");
+-			return rc;
+-		}
+-	}
+-	booted = 1;
++	close_rc = msm_cvp_close(inst);
++	if (!rc)
++		rc = close_rc;
++	if (!rc && val == 1)
++		WRITE_ONCE(core->booted, true);
++out:
++	mutex_unlock(&core->boot_lock);
++	if (rc)
++		return rc;
+ 	return count;
+ }
+ 
+@@ -313,6 +296,31 @@ static const struct of_device_id msm_cvp_plat_match[] = {
+ 	{}
+ };
+ 
++static void cvp_remove_attrs(struct msm_cvp_core *core)
++{
++	if (core->attrs_created) {
++		sysfs_remove_group(&core->dev->kobj, &msm_cvp_core_attr_group);
++		core->attrs_created = false;
++	}
++}
++
++static void cvp_stop_core(struct platform_device *pdev, struct msm_cvp_core *core)
++{
++	mutex_lock(&cvp_driver->lock);
++	core->ready = false;
++	mutex_unlock(&cvp_driver->lock);
++	if (core->dsp_registered)
++		cvp_dsp_device_exit();
++	cancel_work_sync(&core->ssr_work);
++	debugfs_remove_recursive(cvp_driver->debugfs_root);
++	cvp_driver->debugfs_root = NULL;
++	cvp_hfi_deinitialize(core->hfi_type, core->dev_ops);
++	mutex_lock(&cvp_driver->lock);
++	cvp_driver->cvp_core = NULL;
++	mutex_unlock(&cvp_driver->lock);
++	of_platform_depopulate(&pdev->dev);
++}
++
+ static int msm_probe_cvp_device(struct platform_device *pdev)
+ {
+ 	int rc = 0;
+@@ -350,40 +358,13 @@ static int msm_probe_cvp_device(struct platform_device *pdev)
+ 		goto err_class_create;
+ 	}
+ 
+-	core->dev = device_create(core->class, NULL,
+-		core->dev_num, NULL, DRIVER_NAME);
+-	if (IS_ERR(core->dev)) {
+-		rc = PTR_ERR(core->dev);
+-		dprintk(CVP_ERR, "device_create failed: %d\n",
+-				rc);
+-		goto err_device_create;
+-	}
+-	dev_set_drvdata(core->dev, core);
+-
+-	cdev_init(&core->cdev, &cvp_fops);
+-	rc = cdev_add(&core->cdev,
+-			MKDEV(MAJOR(core->dev_num), 0), 1);
+-	if (rc < 0) {
+-		dprintk(CVP_ERR, "cdev_add failed: %d\n",
+-				rc);
+-		goto error_cdev_add;
+-	}
+-
+-	rc = sysfs_create_group(&core->dev->kobj, &msm_cvp_core_attr_group);
+-	if (rc) {
+-		dprintk(CVP_ERR,
+-				"Failed to create attributes\n");
+-		goto err_cores_exceeded;
+-	}
+-
+-	/* VM manager shall be started before HFI init */
+-	vm_manager.vm_ops->vm_start(core);
++	rc = vm_manager.vm_ops->vm_start(core);
++	if (rc)
++		goto err_hfi_initialize;
+ 
+ 	core->dev_ops = cvp_hfi_initialize(core->hfi_type,
+ 				&core->resources, &cvp_handle_cmd_response);
+ 	if (IS_ERR_OR_NULL(core->dev_ops)) {
+-		mutex_lock(&cvp_driver->lock);
+-		mutex_unlock(&cvp_driver->lock);
+ 
+ 		rc = PTR_ERR(core->dev_ops) ?: -EBADHANDLE;
+ 		if (rc != -EPROBE_DEFER)
+@@ -427,27 +408,45 @@ static int msm_probe_cvp_device(struct platform_device *pdev)
+ 	if (core->resources.dsp_enabled) {
+ 		rc = cvp_dsp_device_init();
+ 		if (rc)
+-			dprintk(CVP_WARN, "Failed to initialize DSP driver\n");
+-	} else {
+-		dprintk(CVP_DSP, "DSP interface not enabled\n");
++			goto err_fail_sub_device_probe;
++		core->dsp_registered = true;
+ 	}
+ 
+-	return rc;
++	cdev_init(&core->cdev, &cvp_fops);
++	core->cdev.owner = THIS_MODULE;
++	mutex_lock(&cvp_driver->lock);
++	core->ready = true;
++	mutex_unlock(&cvp_driver->lock);
++	rc = cdev_add(&core->cdev, core->dev_num, 1);
++	if (rc)
++		goto err_fail_sub_device_probe;
++	core->dev = device_create(core->class, NULL, core->dev_num, core, DRIVER_NAME);
++	if (IS_ERR(core->dev)) {
++		rc = PTR_ERR(core->dev);
++		goto err_device;
++	}
++	rc = sysfs_create_group(&core->dev->kobj, &msm_cvp_core_attr_group);
++	if (rc)
++		goto err_attrs;
++	core->attrs_created = true;
++	return 0;
+ 
++err_attrs:
++	cvp_remove_attrs(core);
++	device_destroy(core->class, core->dev_num);
++err_device:
++	cdev_del(&core->cdev);
+ err_fail_sub_device_probe:
+-	cvp_hfi_deinitialize(core->hfi_type, core->dev_ops);
+-	debugfs_remove_recursive(cvp_driver->debugfs_root);
++	cvp_stop_core(pdev, core);
+ err_hfi_initialize:
+-err_cores_exceeded:
+-	cdev_del(&core->cdev);
+-error_cdev_add:
+-	device_destroy(core->class, core->dev_num);
+-err_device_create:
+ 	class_destroy(core->class);
+ err_class_create:
+ 	unregister_chrdev_region(core->dev_num, 1);
+ err_alloc_chrdev:
+-	sysfs_remove_group(&pdev->dev.kobj, &msm_cvp_core_attr_group);
++	msm_cvp_free_platform_resources(&core->resources);
++	mutex_destroy(&core->boot_lock);
++	mutex_destroy(&core->lock);
++	mutex_destroy(&core->clk_lock);
+ err_core_init:
+ 	dev_set_drvdata(&pdev->dev, NULL);
+ 	kfree(core);
+@@ -498,27 +497,40 @@ static void msm_cvp_remove(struct platform_device *pdev)
+ {
+ 	struct msm_cvp_core *core;
+ 
+-	if (!pdev) {
+-		dprintk(CVP_ERR, "%s invalid input %pK", __func__, pdev);
+-		return;
+-	}
++	/* Child devices never own the parent character device or HFI. */
++	if (!of_device_is_compatible(pdev->dev.of_node, "qcom,msm-cvp")) {
++		struct context_bank_info *cb, *next;
+ 
+-	if (of_device_is_compatible(pdev->dev.of_node, "qcom,msm-cvp"))
+-		core = dev_get_drvdata(&pdev->dev);
+-	else
+ 		core = dev_get_drvdata(pdev->dev.parent);
+-
+-	if (!core) {
+-		dprintk(CVP_ERR, "%s invalid core", __func__);
++		if (!core)
++			return;
++		list_for_each_entry_safe(cb, next, &core->resources.context_banks, list) {
++			if (cb->dev != &pdev->dev)
++				continue;
++			if (cb->domain)
++				iommu_set_fault_handler(cb->domain, NULL, NULL);
++			list_del_init(&cb->list);
++		}
+ 		return;
+ 	}
+-
+-	cvp_hfi_deinitialize(core->hfi_type, core->dev_ops);
++	core = platform_get_drvdata(pdev);
++	if (!core)
++		return;
++	mutex_lock(&cvp_driver->lock);
++	core->ready = false;
++	mutex_unlock(&cvp_driver->lock);
++	cvp_remove_attrs(core);
++	cdev_del(&core->cdev);
++	device_destroy(core->class, core->dev_num);
++	class_destroy(core->class);
++	unregister_chrdev_region(core->dev_num, 1);
++	cvp_stop_core(pdev, core);
+ 	msm_cvp_free_platform_resources(&core->resources);
+-	sysfs_remove_group(&pdev->dev.kobj, &msm_cvp_core_attr_group);
+-	dev_set_drvdata(&pdev->dev, NULL);
++	platform_set_drvdata(pdev, NULL);
++	mutex_destroy(&core->boot_lock);
+ 	mutex_destroy(&core->lock);
+ 	mutex_destroy(&core->clk_lock);
++	kfree(core->capabilities);
+ 	kfree(core);
+ }
+ 
+@@ -570,11 +582,24 @@ static struct platform_driver msm_cvp_driver = {
+ 	.remove = msm_cvp_remove,
+ 	.driver = {
+ 		.name = "msm_cvp",
++		.suppress_bind_attrs = true,
+ 		.of_match_table = msm_cvp_plat_match,
+ 		.pm = &msm_cvp_pm_ops,
+ 	},
+ };
+ 
++static void cvp_destroy_caches(void)
++{
++	if (cvp_driver->smem_cache.cache)
++		kmem_cache_destroy(cvp_driver->smem_cache.cache);
++	if (cvp_driver->buf_cache.cache)
++		kmem_cache_destroy(cvp_driver->buf_cache.cache);
++	if (cvp_driver->frame_cache.cache)
++		kmem_cache_destroy(cvp_driver->frame_cache.cache);
++	if (cvp_driver->msg_cache.cache)
++		kmem_cache_destroy(cvp_driver->msg_cache.cache);
++}
++
+ static int __init msm_cvp_init(void)
+ {
+ 	int rc = 0;
+@@ -588,34 +613,30 @@ static int __init msm_cvp_init(void)
+ 
+ 	mutex_init(&cvp_driver->lock);
+ 
+-	rc = platform_driver_register(&msm_cvp_driver);
+-	if (rc) {
+-		dprintk(CVP_ERR,
+-			"Failed to register platform driver\n");
+-		kfree(cvp_driver);
+-		cvp_driver = NULL;
+-		return rc;
+-	}
+-
++	mutex_init(&wncc_buf_pool.lock);
+ 	cvp_driver->msg_cache.cache = KMEM_CACHE(cvp_session_msg, 0);
+ 	cvp_driver->frame_cache.cache = KMEM_CACHE(msm_cvp_frame, 0);
+ 	cvp_driver->buf_cache.cache = KMEM_CACHE(cvp_internal_buf, 0);
+ 	cvp_driver->smem_cache.cache = KMEM_CACHE(msm_cvp_smem, 0);
+-	mutex_init(&wncc_buf_pool.lock);
+-
++	if (!cvp_driver->msg_cache.cache || !cvp_driver->frame_cache.cache ||
++	    !cvp_driver->buf_cache.cache || !cvp_driver->smem_cache.cache)
++		rc = -ENOMEM;
++	else
++		rc = platform_driver_register(&msm_cvp_driver);
++	if (rc) {
++		cvp_destroy_caches();
++		mutex_destroy(&wncc_buf_pool.lock);
++		mutex_destroy(&cvp_driver->lock);
++		kfree(cvp_driver);
++		cvp_driver = NULL;
++	}
+ 	return rc;
+ }
+ 
+ static void __exit msm_cvp_exit(void)
+ {
+-	cvp_dsp_device_exit();
+-	kmem_cache_destroy(cvp_driver->msg_cache.cache);
+-	kmem_cache_destroy(cvp_driver->frame_cache.cache);
+-	kmem_cache_destroy(cvp_driver->buf_cache.cache);
+-	kmem_cache_destroy(cvp_driver->smem_cache.cache);
+-
+ 	platform_driver_unregister(&msm_cvp_driver);
+-	debugfs_remove_recursive(cvp_driver->debugfs_root);
++	cvp_destroy_caches();
+ 	mutex_destroy(&cvp_driver->lock);
+ 	mutex_destroy(&wncc_buf_pool.lock);
+ 	kfree(cvp_driver);
+diff --git a/soc-repo/vendor/eva/msm/eva/cvp_hfi.c b/soc-repo/vendor/eva/msm/eva/cvp_hfi.c
+index c7d20bf..5d054ec 100644
+--- a/soc-repo/vendor/eva/msm/eva/cvp_hfi.c
++++ b/soc-repo/vendor/eva/msm/eva/cvp_hfi.c
+@@ -5618,10 +5618,6 @@ static struct iris_hfi_device *__add_device(struct msm_cvp_platform_resources *r
+ 		goto err_cleanup;
+ 	}
+ 
+-	rc = vm_manager.vm_ops->vm_init_reg_and_irq(hdevice, res);
+-	if (rc)
+-		goto err_cleanup;
+-
+ 	hdevice->res = res;
+ 	hdevice->callback = callback;
+ 
+@@ -5644,6 +5640,10 @@ static struct iris_hfi_device *__add_device(struct msm_cvp_platform_resources *r
+ 	mutex_init(&hdevice->lock);
+ 	INIT_LIST_HEAD(&hdevice->sess_head);
+ 
++	rc = vm_manager.vm_ops->vm_init_reg_and_irq(hdevice, res);
++	if (rc)
++		goto err_cleanup;
++
+ 	return hdevice;
+ 
+ err_cleanup:
+@@ -5671,25 +5671,20 @@ static struct iris_hfi_device *__get_device(struct msm_cvp_platform_resources *r
+ 
+ void cvp_iris_hfi_delete_device(void *device)
+ {
+-	struct msm_cvp_core *core;
+-	struct iris_hfi_device *dev = NULL;
+-
+-	if (!device)
+-		return;
+-
+-	core = cvp_driver->cvp_core;
+-	if (core)
+-		dev = core->dev_ops->hfi_device_data;
++	struct iris_hfi_device *dev = device;
+ 
+ 	if (!dev)
+ 		return;
+ 
+-	mutex_destroy(&dev->lock);
++	disable_irq(dev->cvp_hal_data->irq_wd);
++	cancel_work_sync(&iris_hfi_wd_work);
++	free_irq(dev->cvp_hal_data->irq_wd, dev);
++	free_irq(dev->cvp_hal_data->irq, dev);
++	cancel_delayed_work_sync(&iris_hfi_pm_work);
+ 	destroy_workqueue(dev->cvp_workq);
+ 	destroy_workqueue(dev->iris_pm_workq);
+-	free_irq(dev->cvp_hal_data->irq, dev);
+-	iounmap(dev->cvp_hal_data->register_base);
+-	iounmap(dev->cvp_hal_data->gcc_reg_base);
++	mutex_destroy(&dev->lock);
++	/* Register windows are devm_ioremap owned. */
+ 	kfree(dev->cvp_hal_data);
+ 	kfree(dev->response_pkt);
+ 	kfree(dev->raw_packet);
+diff --git a/soc-repo/vendor/eva/msm/eva/msm_cvp_core.c b/soc-repo/vendor/eva/msm/eva/msm_cvp_core.c
+index 7d32a74..d2cfe1b 100644
+--- a/soc-repo/vendor/eva/msm/eva/msm_cvp_core.c
++++ b/soc-repo/vendor/eva/msm/eva/msm_cvp_core.c
+@@ -30,12 +30,17 @@ static atomic_t nr_insts;
+ 
+ void *cvp_kmem_cache_zalloc(struct cvp_kmem_cache *k, gfp_t flags)
+ {
+-	atomic_inc(&k->nr_objs);
+-	return kmem_cache_zalloc(k->cache, flags);
++	void *obj = kmem_cache_zalloc(k->cache, flags);
++
++	if (obj)
++		atomic_inc(&k->nr_objs);
++	return obj;
+ }
+ 
+ void cvp_kmem_cache_free(struct cvp_kmem_cache *k, void *obj)
+ {
++	if (!obj)
++		return;
+ 	atomic_dec(&k->nr_objs);
+ 	kmem_cache_free(k->cache, obj);
+ }
+@@ -150,13 +155,13 @@ static void __deinit_session_queue(struct msm_cvp_inst *inst)
+ 	wake_up_all(&inst->session_queue.wq);
+ }
+ 
+-struct msm_cvp_inst *msm_cvp_open(int session_type, struct task_struct *task)
++static struct msm_cvp_inst *__msm_cvp_open(int session_type, struct task_struct *task)
+ {
+ 	struct msm_cvp_inst *inst = NULL;
+ 	struct msm_cvp_core *core = NULL;
+ 	int rc = 0;
+ 	int i = 0;
+-	u32 instance_count;
++	u32 instance_count = 0;
+ 
+ 	core = cvp_driver->cvp_core;
+ 	if (!core) {
+@@ -169,7 +174,8 @@ struct msm_cvp_inst *msm_cvp_open(int session_type, struct task_struct *task)
+ 		goto err_invalid_core;
+ 	}
+ 
+-	core->resources.max_inst_count = MAX_SUPPORTED_INSTANCES;
++	if (!core->resources.max_inst_count)
++		core->resources.max_inst_count = MAX_SUPPORTED_INSTANCES;
+ 	if (msm_cvp_check_for_inst_overload(core, &instance_count)) {
+ 		dprintk(CVP_ERR, "Instance num reached Max, rejecting session");
+ 		mutex_lock(&core->lock);
+@@ -224,6 +230,7 @@ struct msm_cvp_inst *msm_cvp_open(int session_type, struct task_struct *task)
+ 	msm_cvp_session_init(inst);
+ 
+ 	__init_fence_queue(inst);
++	__init_session_queue(inst);
+ 	mutex_lock(&core->lock);
+ 	mutex_lock(&core->clk_lock);
+ 	list_add_tail(&inst->list, &core->instances);
+@@ -231,9 +238,6 @@ struct msm_cvp_inst *msm_cvp_open(int session_type, struct task_struct *task)
+ 	mutex_unlock(&core->clk_lock);
+ 	mutex_unlock(&core->lock);
+ 
+-	rc = __init_session_queue(inst);
+-	if (rc)
+-		goto fail_init;
+ 
+ 	rc = msm_cvp_comm_try_state(inst, MSM_CVP_CORE_INIT_DONE);
+ 	if (rc) {
+@@ -248,11 +252,14 @@ struct msm_cvp_inst *msm_cvp_open(int session_type, struct task_struct *task)
+ 
+ 	return inst;
+ fail_init:
+-	__deinit_session_queue(inst);
+-	__deinit_fence_queue(inst);
+ 	mutex_lock(&core->lock);
+-	list_del(&inst->list);
++	mutex_lock(&core->clk_lock);
++	list_del_init(&inst->list);
++	atomic_dec(&nr_insts);
++	mutex_unlock(&core->clk_lock);
+ 	mutex_unlock(&core->lock);
++	__deinit_session_queue(inst);
++	__deinit_fence_queue(inst);
+ 	mutex_destroy(&inst->create_lock);
+ 	mutex_destroy(&inst->sync_lock);
+ 	mutex_destroy(&inst->lock);
+@@ -268,6 +275,17 @@ fail_init:
+ err_invalid_core:
+ 	return inst;
+ }
++
++struct msm_cvp_inst *msm_cvp_open(int session_type, struct task_struct *task)
++{
++	struct msm_cvp_inst *inst = NULL;
++
++	mutex_lock(&cvp_driver->lock);
++	if (cvp_driver->cvp_core && cvp_driver->cvp_core->ready)
++		inst = __msm_cvp_open(session_type, task);
++	mutex_unlock(&cvp_driver->lock);
++	return inst;
++}
+ EXPORT_SYMBOL(msm_cvp_open);
+ 
+ static void msm_cvp_clean_sess_queue(struct msm_cvp_inst *inst,
+diff --git a/soc-repo/vendor/eva/msm/eva/msm_cvp_internal.h b/soc-repo/vendor/eva/msm/eva/msm_cvp_internal.h
+index 64de434..67f292e 100644
+--- a/soc-repo/vendor/eva/msm/eva/msm_cvp_internal.h
++++ b/soc-repo/vendor/eva/msm/eva/msm_cvp_internal.h
+@@ -317,6 +317,11 @@ struct cvp_debug_log {
+ };
+ 
+ struct msm_cvp_core {
++	struct mutex boot_lock;
++	bool booted;
++	bool ready;
++	bool attrs_created;
++	bool dsp_registered;
+ 	struct mutex lock;
+ 	struct mutex clk_lock;
+ 	dev_t dev_num;
+diff --git a/soc-repo/vendor/eva/msm/eva/msm_cvp_res_parse.c b/soc-repo/vendor/eva/msm/eva/msm_cvp_res_parse.c
+index e4ca7f0..c9f13a2 100644
+--- a/soc-repo/vendor/eva/msm/eva/msm_cvp_res_parse.c
++++ b/soc-repo/vendor/eva/msm/eva/msm_cvp_res_parse.c
+@@ -919,13 +919,19 @@ int cvp_read_platform_resources_from_dt(
+ 	res->register_base = kres ? kres->start : -1;
+ 	res->register_size = kres ? (kres->end + 1 - kres->start) : -1;
+ 
+-	res->irq = platform_get_irq(pdev, 0);
++	rc = platform_get_irq(pdev, 0);
++	if (rc < 0)
++		return rc;
++	res->irq = rc;
+ 
+ 	dprintk(CVP_CORE, "%s: res->irq:%d \n",
+ 		__func__, res->irq);
+ 
+ 	//Parsing for WD interrupt
+-	res->irq_wd = platform_get_irq(pdev, 1);
++	rc = platform_get_irq(pdev, 1);
++	if (rc < 0)
++		return rc;
++	res->irq_wd = rc;
+ 
+ 	dprintk(CVP_CORE, "%s: res->irq_wd:%d \n",
+ 		__func__, res->irq_wd);
+@@ -1039,6 +1045,8 @@ static int msm_cvp_setup_context_bank(struct msm_cvp_platform_resources *res,
+ 	if (!dev->dma_parms)
+ 		dev->dma_parms =
+ 			devm_kzalloc(dev, sizeof(*dev->dma_parms), GFP_KERNEL);
++	if (!dev->dma_parms)
++		return -ENOMEM;
+ 	dma_set_max_seg_size(dev, DMA_BIT_MASK(32));
+ 	dma_set_seg_boundary(dev, DMA_BIT_MASK(64));
+ 
+@@ -1120,9 +1128,7 @@ static int msm_cvp_populate_context_bank(struct device *dev,
+ 
+ 	rc = of_property_read_string(np, "label", &cb->name);
+ 	if (rc) {
+-		dprintk(CVP_CORE,
+-			"Failed to read cb label from device tree\n");
+-		rc = 0;
++		return rc;
+ 	}
+ 
+ 	INIT_LIST_HEAD(&cb->list);
+diff --git a/soc-repo/vendor/eva/msm/eva/vm/cvp_vm_main.c b/soc-repo/vendor/eva/msm/eva/vm/cvp_vm_main.c
+index 9ffa7a2..c1ae60f 100644
+--- a/soc-repo/vendor/eva/msm/eva/vm/cvp_vm_main.c
++++ b/soc-repo/vendor/eva/msm/eva/vm/cvp_vm_main.c
+@@ -136,6 +136,7 @@ static int msm_cvp_vm_init_reg_and_irq(struct iris_hfi_device *device,
+ 			res->register_base, res->register_size);
+ 	hal->register_size = res->register_size;
+ 	if (!hal->register_base) {
++		rc = -ENOMEM;
+ 		dprintk(CVP_ERR,
+ 			"could not map reg addr %pa of size %d\n",
+ 			&res->register_base, res->register_size);
+@@ -154,7 +155,7 @@ static int msm_cvp_vm_init_reg_and_irq(struct iris_hfi_device *device,
+ 
+ 	device->cvp_hal_data = hal;
+ 	rc = request_threaded_irq(res->irq, cvp_hfi_isr, iris_hfi_core_work_handler,
+-			IRQF_TRIGGER_HIGH, "msm_cvp", device);
++			IRQF_TRIGGER_HIGH | IRQF_NO_AUTOEN, "msm_cvp", device);
+ 	if (unlikely(rc)) {
+ 		dprintk(CVP_ERR, "%s: request_irq failed rc: %d\n", __func__, rc);
+ 		goto error_irq_fail;
+@@ -163,11 +164,12 @@ static int msm_cvp_vm_init_reg_and_irq(struct iris_hfi_device *device,
+ 	rc = request_irq(res->irq_wd, iris_hfi_isr_wd, IRQF_TRIGGER_HIGH,
+ 			"msm_cvp", device);
+ 	if (unlikely(rc)) {
++		free_irq(res->irq, device);
+ 		dprintk(CVP_ERR, "() :request_irq for WD failed\n");
+ 		goto error_irq_fail;
+ 	}
+ 
+-	disable_irq_nosync(res->irq);
++
+ 	dprintk(CVP_INFO,
+ 		"firmware_base = %pa, register_base = %pa, register_size = %d\n",
+ 		&res->firmware_base, &res->register_base,
+@@ -175,6 +177,7 @@ static int msm_cvp_vm_init_reg_and_irq(struct iris_hfi_device *device,
+ 	return rc;
+ 
+ error_irq_fail:
++	device->cvp_hal_data = NULL;
+ 	kfree(hal);
+ err_core_init:
+ 	return rc;

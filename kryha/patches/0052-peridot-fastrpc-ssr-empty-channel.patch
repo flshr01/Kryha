@@ -1,0 +1,29 @@
+--- a/soc-repo/vendor/dsp/dsp/adsprpc.c
++++ b/soc-repo/vendor/dsp/dsp/adsprpc.c
+@@ -9255,6 +9255,8 @@
+ 		me->channel[i].subsystemstate = SUBSYSTEM_UP;
+ 		me->channel[i].rh_dump_dev = NULL;
+ 		me->channel[i].nb.notifier_call = fastrpc_restart_notifier_cb;
++		if (!gcinfo[i].subsys)
++			continue;
+ 		me->channel[i].handle = qcom_register_ssr_notifier(
+ 							gcinfo[i].subsys,
+ 							&me->channel[i].nb);
+@@ -9324,7 +9326,7 @@
+ 	return 0;
+ device_create_bail:
+ 	for (i = 0; i < NUM_CHANNELS; i++) {
+-		if (me->channel[i].handle)
++		if (!IS_ERR_OR_NULL(me->channel[i].handle))
+ 			qcom_unregister_ssr_notifier(me->channel[i].handle,
+ 							&me->channel[i].nb);
+ 	}
+@@ -9362,7 +9364,7 @@
+ 	for (i = 0; i < NUM_CHANNELS; i++) {
+ 		if (i == CDSP_DOMAIN_ID)
+ 			kfree(me->channel[i].buf);
+-		if (!gcinfo[i].name)
++		if (!gcinfo[i].name || IS_ERR_OR_NULL(me->channel[i].handle))
+ 			continue;
+ 		qcom_unregister_ssr_notifier(me->channel[i].handle,
+ 						&me->channel[i].nb);

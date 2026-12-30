@@ -1,0 +1,12 @@
+--- a/soc-repo/vendor/video/driver/platform/common/src/msm_vidc_platform.c
++++ b/soc-repo/vendor/video/driver/platform/common/src/msm_vidc_platform.c
+@@ -2303,6 +2303,9 @@
+ 		min_gop_size = 1 << enh_layer_count;
+ 		num_subgops = (adjusted_value + (min_gop_size >> 1)) /
+ 				min_gop_size;
++		/* Keep the rounded closed GOP within the advertised range. */
++		num_subgops = min(num_subgops,
++			(u32)inst->capabilities[GOP_SIZE].max >> enh_layer_count);
+ 		if (num_subgops)
+ 			adjusted_value = num_subgops * min_gop_size;
+ 		else

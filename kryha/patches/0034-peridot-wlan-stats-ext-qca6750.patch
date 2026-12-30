@@ -1,0 +1,62 @@
+diff --git a/soc-repo/vendor/wlan/qcacld-3.0/core/wma/src/wma_utils.c b/soc-repo/vendor/wlan/qcacld-3.0/core/wma/src/wma_utils.c
+index 73a8db7..230d8a3 100644
+--- a/soc-repo/vendor/wlan/qcacld-3.0/core/wma/src/wma_utils.c
++++ b/soc-repo/vendor/wlan/qcacld-3.0/core/wma/src/wma_utils.c
+@@ -824,11 +824,12 @@ int wma_stats_ext_event_handler(void *handle, uint8_t *event_buf,
+ 	wmi_partner_link_stats *link_stats;
+ 	wmi_stats_ext_event_vdev_ext_t *vdev_ext_stats;
+ 	wmi_stats_ext_event_vdev_ext2_t *vdev_ext2_stats;
++	bool legacy_single = false;
+ 
+ 	wma_debug("Posting stats ext event to SME");
+ 
+ 	param_buf = (WMI_STATS_EXT_EVENTID_param_tlvs *)event_buf;
+-	if (!param_buf) {
++	if (!param_buf || !param_buf->fixed_param) {
+ 		wma_err("Invalid stats ext event buf");
+ 		return -EINVAL;
+ 	}
+@@ -890,8 +891,21 @@ int wma_stats_ext_event_handler(void *handle, uint8_t *event_buf,
+ 		return -EINVAL;
+ 	}
+ 
+-	if ((param_buf->num_partner_link_stats + 1) !=
+-	    param_buf->num_stats_ext2_data) {
++#if defined(QCA_WIFI_QCA6750)
++	/* Older single-link firmware can omit the diagnostic ext2 TLV. */
++	legacy_single = (param_buf->num_partner_link_stats == 0) &&
++			(param_buf->num_stats_ext2_data == 0) &&
++			param_buf->data && (stats_ext_info->data_len > 0) &&
++			(stats_ext_info->data_len <= param_buf->num_data) &&
++			(stats_ext_info->data_len <= (WMI_SVC_MSG_MAX_SIZE -
++			 WMI_TLV_HDR_SIZE - sizeof(*stats_ext_info))) &&
++			(stats_ext_info->data_type == WMI_STATS_EXT_EVENT_DATA_TYPE_OPAQUE ||
++			 (stats_ext_info->data_type == WMI_STATS_EXT_EVENT_DATA_TYPE_VDEV_EXT &&
++			  stats_ext_info->data_len >= sizeof(wmi_stats_ext_event_vdev_ext_t)));
++#endif
++	if ((!legacy_single &&
++	     (param_buf->num_partner_link_stats + 1) != param_buf->num_stats_ext2_data) ||
++	    (param_buf->num_stats_ext2_data && !param_buf->stats_ext2_data)) {
+ 		wma_err("Invalid num_stats_ext2_data:%d num_partner_link_stats %d",
+ 			param_buf->num_stats_ext2_data,
+ 			param_buf->num_partner_link_stats);
+@@ -998,7 +1012,8 @@ int wma_stats_ext_event_handler(void *handle, uint8_t *event_buf,
+ 	}
+ 
+ 	if (stats_ext_info->data_type ==
+-	    WMI_STATS_EXT_EVENT_DATA_TYPE_VDEV_EXT) {
++	    WMI_STATS_EXT_EVENT_DATA_TYPE_VDEV_EXT &&
++	    stats_ext_info->data_len >= sizeof(wmi_stats_ext_event_vdev_ext_t)) {
+ 		vdev_ext_stats = (wmi_stats_ext_event_vdev_ext_t *)buf_ptr;
+ 		wma_stats_ext_print(vdev_ext_stats);
+ 
+@@ -1008,7 +1023,8 @@ int wma_stats_ext_event_handler(void *handle, uint8_t *event_buf,
+ 				/* Guard partner_link_data dereference */
+ 				if (!param_buf->partner_link_data) {
+ 					wma_err("partner_link_data is NULL, skip partner link vdev ext print");
+-				} else if (link_stats->offset >
++				} else if (link_stats->data_length < sizeof(*vdev_ext_stats) ||
++					   link_stats->offset >
+ 					   param_buf->num_partner_link_data ||
+ 					   link_stats->data_length >
+ 					   (param_buf->num_partner_link_data -

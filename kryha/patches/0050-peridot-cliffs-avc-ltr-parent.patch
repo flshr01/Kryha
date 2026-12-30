@@ -1,0 +1,20 @@
+--- a/soc-repo/vendor/video/driver/platform/cliffs/src/msm_vidc_cliffs.c
++++ b/soc-repo/vendor/video/driver/platform/cliffs/src/msm_vidc_cliffs.c
+@@ -2041,7 +2041,7 @@
+ 	 */
+ 
+ 	{PIX_FMTS, ENC, H264,
+-		{META_ROI_INFO, IR_PERIOD, CSC}},
++		{META_ROI_INFO, IR_PERIOD, CSC, LTR_COUNT}},
+ 
+ 	{PIX_FMTS, ENC, HEVC,
+ 		{PROFILE, MIN_FRAME_QP, MAX_FRAME_QP, I_FRAME_QP, P_FRAME_QP,
+@@ -4214,7 +4214,7 @@
+ 	 */
+ 
+ 	{PIX_FMTS, ENC, H264,
+-		{META_ROI_INFO, IR_PERIOD, CSC}},
++		{META_ROI_INFO, IR_PERIOD, CSC, LTR_COUNT}},
+ 
+ 	{PIX_FMTS, ENC, HEVC,
+ 		{PROFILE, MIN_FRAME_QP, MAX_FRAME_QP, I_FRAME_QP, P_FRAME_QP,

@@ -1,0 +1,283 @@
+diff --git a/soc-repo/drivers/power/reset/qcom-dload-mode.c b/soc-repo/drivers/power/reset/qcom-dload-mode.c
+index 516baad..2119f09 100644
+--- a/soc-repo/drivers/power/reset/qcom-dload-mode.c
++++ b/soc-repo/drivers/power/reset/qcom-dload-mode.c
+@@ -64,6 +64,12 @@ static int enable_dump =
+ static bool mini_on_panic;
+ module_param(mini_on_panic, bool, 0444);
+ MODULE_PARM_DESC(mini_on_panic, "Peridot: allow storage MINI only from panic");
++/* Separate opt-in to initialise the one Cliffs IMEM storage selector.
++ * This flag does not enable a dump mode. Recovery never takes this path.
++ */
++static bool mini_storage;
++module_param(mini_storage, bool, 0444);
++MODULE_PARM_DESC(mini_storage, "B3: select storage for MINI on normal peridot boots only");
+ static bool peridot_veto;
+ static enum qcom_download_mode current_download_mode = QCOM_DOWNLOAD_NODUMP;
+ static enum qcom_download_mode dump_mode = QCOM_DOWNLOAD_FULLDUMP;
+@@ -134,7 +140,7 @@ static int param_set_download_mode(const char *val,
+ 			return ret;
+ 		if (requested) {
+ 			/* Do not abort first-stage module insertion on stale options. */
+-			pr_warn("F6B2 ignored legacy download_mode request\n");
++			pr_warn("F6B3 ignored legacy download_mode request\n");
+ 			return 0;
+ 		}
+ 		WRITE_ONCE(peridot_veto, true);
+@@ -231,7 +237,7 @@ static ssize_t emmc_dload_store(struct kobject *kobj,
+ 	if (poweroff->peridot) {
+ 		/* A request to disable storage must also veto a pending MINI. */
+ 		if (!enabled) {
+-			pr_notice_once("F6B2 DLOAD storage veto\n");
++			pr_notice_once("F6B3 DLOAD storage veto\n");
+ 			WRITE_ONCE(peridot_veto, true);
+ 			WRITE_ONCE(enable_dump, 0);
+ 		}
+@@ -408,11 +414,67 @@ static void peridot_dump_off(void)
+ {
+ 	qcom_scm_set_download_mode(QCOM_DOWNLOAD_NODUMP);
+ 	if (!peridot_mode_is(QCOM_DOWNLOAD_NODUMP))
+-		pr_err("F6B2 DLOAD OFF readback failed\n");
++		pr_err("F6B3 DLOAD OFF readback failed\n");
++}
++
++/*
++ * Verify the ABI of the storage selector, not merely the node name.
++ * Never map a guessed address or issue a dump command here. The ordinary
++ * qcom emmc_dload store uses this same word. A negative raw value does
++ * not mean EMMC. Only an independent storage readback can establish it.
++ */
++static bool b3_storage_word_ok(void)
++{
++	struct device_node *np;
++	struct resource res;
++	u32 soc;
++	bool ok;
++
++	/* Restrict the storage selector to the observed peridot SoC. */
++	if (of_property_read_u32(of_root, "qcom,msm-id", &soc) || soc != 614)
++		return false;
++
++	np = of_find_compatible_node(NULL, NULL, "qcom,msm-imem-dload-type");
++	if (!np)
++		return false;
++	ok = of_device_is_available(np) && !of_address_to_resource(np, 0, &res) &&
++	     res.start == 0x1468001c && resource_size(&res) == sizeof(u32);
++	of_node_put(np);
++	return ok;
++}
++
++static void b3_prepare_mini(struct qcom_dload *p)
++{
++	int status = peridot_bootlog_status();
++	bool mapped = !!p->dload_dest_addr;
++	bool valid = b3_storage_word_ok();
++	bool off = peridot_mode_is(QCOM_DOWNLOAD_NODUMP);
++	bool safe = mapped && valid && !status && off && mini_on_panic &&
++		    p->panic_registered && p->reboot_registered &&
++		    !READ_ONCE(peridot_veto) && !READ_ONCE(p->in_panic);
++	int before = get_download_dest(p);
++	bool select = safe && mini_storage && before == QCOM_DOWNLOAD_DEST_UNKNOWN;
++	int after;
++
++	/* Set only the volatile IMEM storage word if uninitialised. Never
++	 * overwrite an explicit QPST selection or an unrecognised route.
++	 */
++	if (select)
++		writel(QCOM_DOWNLOAD_DEST_EMMC, p->dload_dest_addr);
++	after = mapped ? (int)readl(p->dload_dest_addr) : QCOM_DOWNLOAD_DEST_UNKNOWN;
++	WRITE_ONCE(enable_dump, safe && (select || before == QCOM_DOWNLOAD_DEST_EMMC) &&
++		   after == QCOM_DOWNLOAD_DEST_EMMC && !READ_ONCE(peridot_veto) &&
++		   peridot_mode_is(QCOM_DOWNLOAD_NODUMP));
++	pr_info("F6B3 DLOAD map=%d dt=%d off_ok=%d raw=%d select=%d dest=%d log_rc=%d opt_in=%d veto=%d panic_nb=%d reboot_nb=%d eligible=%d\n",
++		mapped, valid, off, before, select, after, status, mini_on_panic,
++		READ_ONCE(peridot_veto), p->panic_registered, p->reboot_registered,
++		READ_ONCE(enable_dump));
+ }
+ 
+ static void peridot_dump_panic(struct qcom_dload *poweroff)
+ {
++	pr_emerg("F6B3 panic eligible=%d dest=%d veto=%d\n", READ_ONCE(enable_dump),
++		 get_download_dest(poweroff), READ_ONCE(peridot_veto));
+ 	if (READ_ONCE(enable_dump) && !READ_ONCE(peridot_veto) &&
+ 	    !peridot_bootlog_status() &&
+ 	    get_download_dest(poweroff) == QCOM_DOWNLOAD_DEST_EMMC &&
+@@ -422,10 +484,10 @@ static void peridot_dump_panic(struct qcom_dload *poweroff)
+ 		    !READ_ONCE(peridot_veto) &&
+ 		    get_download_dest(poweroff) == QCOM_DOWNLOAD_DEST_EMMC) {
+ 			reboot_mode = REBOOT_WARM;
+-			pr_emerg("F6B2 panic MINI=0x20 storage=2 readback OK\n");
++			pr_emerg("F6B3 panic MINI=0x20 storage=2 readback OK\n");
+ 		} else {
+ 			peridot_dump_off();
+-			pr_err("F6B2 panic MINI refused or route changed\n");
++			pr_err("F6B3 panic MINI refused or route changed\n");
+ 		}
+ 	}
+ 	peridot_bootlog_tail(true);
+@@ -456,9 +518,10 @@ static int qcom_dload_reboot(struct notifier_block *this, unsigned long event,
+ 
+ 	if (poweroff->peridot) {
+ 		if (!poweroff->in_panic) {
++			WRITE_ONCE(peridot_veto, true);
+ 			WRITE_ONCE(enable_dump, 0);
+ 			peridot_dump_off();
+-			pr_notice("F6B2 orderly reboot event=%lu task=%s pid=%d\n",
++			pr_notice("F6B3 orderly reboot event=%lu task=%s pid=%d\n",
+ 				  event, current->comm, current->pid);
+ 			peridot_bootlog_tail(false);
+ 		}
+@@ -526,7 +589,7 @@ static int peridot_mod_event(struct notifier_block *nb, unsigned long state,
+ 	default:
+ 		return NOTIFY_DONE;
+ 	}
+-	pr_info("F6B2 module=%s state=%s pid=%d\n", mod->name, stage, current->pid);
++	pr_info("F6B3 module=%s state=%s pid=%d\n", mod->name, stage, current->pid);
+ 	return NOTIFY_DONE;
+ }
+ 
+@@ -565,16 +628,8 @@ static int qcom_dload_probe(struct platform_device *pdev)
+ 
+ 	poweroff->dload_dest_addr = map_prop_mem("qcom,msm-imem-dload-type");
+ 	if (poweroff->peridot) {
+-		int dest = get_download_dest(poweroff);
+-		int status = peridot_bootlog_status();
+-		bool off;
+-
+-		qcom_scm_set_download_mode(QCOM_DOWNLOAD_NODUMP);
+-		off = peridot_mode_is(QCOM_DOWNLOAD_NODUMP);
+-		WRITE_ONCE(enable_dump, mini_on_panic && !READ_ONCE(peridot_veto) &&
+-			   !status && off && dest == QCOM_DOWNLOAD_DEST_EMMC);
+-		pr_info("F6B2 DLOAD off_ok=%d dest=%d log_rc=%d opt_in=%d eligible=%d\n",
+-			off, dest, status, mini_on_panic, READ_ONCE(enable_dump));
++		WRITE_ONCE(enable_dump, 0);
++		peridot_dump_off();
+ 	} else {
+ 		msm_enable_dump_mode(enable_dump);
+ 		dump_mode = qcom_scm_get_download_mode(&temp) ? dump_mode : temp;
+@@ -596,9 +651,11 @@ static int qcom_dload_probe(struct platform_device *pdev)
+ 	if (poweroff->peridot && (ret || !poweroff->reboot_registered)) {
+ 		WRITE_ONCE(peridot_veto, true);
+ 		WRITE_ONCE(enable_dump, 0);
+-		pr_err("F6B2 DLOAD notifier failure panic=%d reboot=%d\n",
++		pr_err("F6B3 DLOAD notifier failure panic=%d reboot=%d\n",
+ 		       poweroff->panic_registered, poweroff->reboot_registered);
+ 	}
++	if (poweroff->peridot)
++		b3_prepare_mini(poweroff);
+ 	if (!READ_ONCE(enable_dump))
+ 		qcom_scm_disable_sdi();
+ 
+@@ -611,7 +668,7 @@ static int qcom_dload_probe(struct platform_device *pdev)
+ 		poweroff->module_nb.notifier_call = peridot_mod_event;
+ 		ret = register_module_notifier(&poweroff->module_nb);
+ 		if (ret)
+-			dev_warn(&pdev->dev, "F6B2 module notifier unavailable rc=%d\n", ret);
++			dev_warn(&pdev->dev, "F6B3 module notifier unavailable rc=%d\n", ret);
+ 		else
+ 			poweroff->trace_registered = true;
+ 	}
+diff --git a/soc-repo/drivers/soc/qcom/minidump_log.c b/soc-repo/drivers/soc/qcom/minidump_log.c
+index a9203cc..31d7abd 100644
+--- a/soc-repo/drivers/soc/qcom/minidump_log.c
++++ b/soc-repo/drivers/soc/qcom/minidump_log.c
+@@ -1663,7 +1663,7 @@ static bool peridot_snapshot(char *buf, const char *phase)
+ 	size_t copied = 0;
+ 	int header;
+ 
+-	header = scnprintf(buf, SZ_64K, "F6B2 v=1 boot=%u release=%s phase=%s\n",
++	header = scnprintf(buf, SZ_64K, "F6B3 v=1 boot=%u release=%s phase=%s\n",
+ 			   peridot_boot_index, init_uts_ns.name.release, phase);
+ 	kmsg_dump_rewind(&it);
+ 	return kmsg_dump_get_buffer(&it, true, buf + header,
+@@ -1737,7 +1737,7 @@ static int peridot_register_bootlog(void)
+ 	    !peridot_boot_index)
+ 		return -ENODATA;
+ 
+-	pr_info("F6B2 boot=%u normal Android\n", peridot_boot_index);
++	pr_info("F6B3 boot=%u normal Android\n", peridot_boot_index);
+ 	if (!msm_minidump_enabled() || msm_minidump_get_available_region() < 5)
+ 		return -ENOSPC;
+ 	rbp = DEBUG_SYMBOL_LOOKUP(prb);
+@@ -1790,7 +1790,7 @@ static int peridot_register_bootlog(void)
+ 		peridot_bootlog = NULL;
+ 	}
+ 	if (!ret)
+-		pr_info("F6B2 boot=%u printk text=%lu records=%zu KBOOT_LOG=128K ready\n",
++		pr_info("F6B3 boot=%u printk text=%lu records=%zu KBOOT_LOG=128K ready\n",
+ 			peridot_boot_index, 1UL << text_bits, count);
+ 	return ret;
+ }
+@@ -1806,7 +1806,7 @@ int msm_minidump_log_init(void)
+ 		ret = -ESTALE;
+ 	smp_store_release(&peridot_log_state, ret);
+ 	if (ret)
+-		pr_info("F6B2 printk capture unavailable rc=%d\n", ret);
++		pr_info("F6B3 printk capture unavailable rc=%d\n", ret);
+ 	register_kernel_sections();
+ 	is_vmap_stack = IS_ENABLED(CONFIG_VMAP_STACK);
+ 	register_irq_stack();
+diff --git a/soc-repo/drivers/soc/qcom/qcom_wdt_core.c b/soc-repo/drivers/soc/qcom/qcom_wdt_core.c
+index 16d645b..e6a0159 100644
+--- a/soc-repo/drivers/soc/qcom/qcom_wdt_core.c
++++ b/soc-repo/drivers/soc/qcom/qcom_wdt_core.c
+@@ -260,11 +260,15 @@ EXPORT_SYMBOL(qcom_wdt_pet_resume);
+ static void qcom_wdt_reset_on_oops(struct msm_watchdog_data *wdog_dd,
+ 			int timeout)
+ {
+-	wdog_dd->ops->reset_wdt(wdog_dd);
+-	wdog_dd->ops->set_bark_time((timeout + 10) * 1000,
+-					wdog_dd);
+-	wdog_dd->ops->set_bite_time((timeout + 10) * 1000,
+-					wdog_dd);
++	/* GH reserves 0xffff for NO_CHANGE. 70 s must not wrap to 4464 ms. */
++	u32 ms = clamp_t(s64, ((s64)timeout + 10) * 1000, 1, 65534);
++	int pet, bark, bite;
++
++	pet = wdog_dd->ops->reset_wdt(wdog_dd);
++	bark = wdog_dd->ops->set_bark_time(ms, wdog_dd);
++	bite = wdog_dd->ops->set_bite_time(ms, wdog_dd);
++	pr_emerg("F6B3 wdt=panic timeout=%d ms=%u pet=%d bark=%d bite=%d\n",
++		 timeout, ms, pet, bark, bite);
+ }
+ 
+ static int qcom_wdt_panic_handler(struct notifier_block *this,
+@@ -586,8 +590,11 @@ static __ref int qcom_wdt_kthread(void *arg)
+ 
+ 		if (wdog_dd->enabled) {
+ 			delay_time = msecs_to_jiffies(wdog_dd->pet_time);
+-			wdog_dd->ops->reset_wdt(wdog_dd);
+-			wdog_dd->last_pet = sched_clock();
++			ret = wdog_dd->ops->reset_wdt(wdog_dd);
++			if (!ret)
++				wdog_dd->last_pet = sched_clock();
++			if (ktime_get_boot_fast_ns() < 120ULL * NSEC_PER_SEC)
++				pr_info("F6B3 wdt=pet rc=%d\n", ret);
+ 		}
+ 		/* Check again before scheduling
+ 		 * Could have been changed on other cpu
+@@ -718,6 +725,7 @@ static irqreturn_t qcom_wdt_bark_handler(int irq, void *dev_id)
+ 	kmsg_dump(KMSG_DUMP_OOPS);
+ #endif
+ 
++	pr_emerg("F6B3 wdt=bark\n");
+ 	md_dump_process();
+ 	qcom_wdt_trigger_bite();
+ 
+@@ -790,8 +798,14 @@ static int qcom_wdt_init(struct msm_watchdog_data *wdog_dd,
+ 		return ret;
+ 
+ 	delay_time = msecs_to_jiffies(wdog_dd->pet_time);
+-	wdog_dd->ops->set_bark_time(wdog_dd->bark_time, wdog_dd);
+-	wdog_dd->ops->set_bite_time(wdog_dd->bark_time + 3 * 1000, wdog_dd);
++	{
++		int bark = wdog_dd->ops->set_bark_time(wdog_dd->bark_time, wdog_dd);
++		int bite = wdog_dd->ops->set_bite_time(wdog_dd->bark_time + 3000, wdog_dd);
++
++		pr_info("F6B3 wdt=init pet_ms=%u bark_ms=%u bite_ms=%u bark_rc=%d bite_rc=%d panic_s=%d ipi=%d\n",
++			wdog_dd->pet_time, wdog_dd->bark_time, wdog_dd->bark_time + 3000,
++			bark, bite, panic_timeout, wdog_dd->do_ipi_ping);
++	}
+ 	wdog_dd->panic_blk.priority = INT_MAX - 1;
+ 	wdog_dd->panic_blk.notifier_call = qcom_wdt_panic_handler;
+ 	atomic_notifier_chain_register(&panic_notifier_list,

@@ -1,0 +1,244 @@
+diff --git a/soc-repo/vendor/eva/msm/eva/msm_cvp.c b/soc-repo/vendor/eva/msm/eva/msm_cvp.c
+index 35b569b..5eef9d6 100644
+--- a/soc-repo/vendor/eva/msm/eva/msm_cvp.c
++++ b/soc-repo/vendor/eva/msm/eva/msm_cvp.c
+@@ -506,6 +506,12 @@ static int cvp_populate_fences( struct eva_kmd_hfi_packet *in_pkt,
+ 		goto exit;
+ 	}
+ 
++	if (cmd_hdr->size < sizeof(*cmd_hdr) ||
++	    cmd_hdr->size > sizeof(in_pkt->pkt_data) ||
++	    offset > cmd_hdr->size / sizeof(u32) ||
++	    num > (cmd_hdr->size - offset * sizeof(u32)) / sizeof(*buf))
++		return -EINVAL;
++
+ 	override = get_pkt_fenceoverride((struct cvp_hal_session_cmd_pkt*)in_pkt);
+ 
+ 	dprintk(CVP_SYNX, "%s:Fence Override is %d\n",__func__, override);
+@@ -571,6 +577,10 @@ soc_fence:
+ 		buf_offset += sizeof(*buf) >> 2;
+ 
+ 		if (buf->input_handle || buf->output_handle) {
++			if (f->num_fences >= ARRAY_SIZE(fences)) {
++				rc = -EINVAL;
++				goto free_exit;
++			}
+ 			f->num_fences++;
+ 			if (buf->input_handle)
+ 				f->output_index++;
+@@ -590,6 +600,10 @@ kernel_fence:
+ 		buf_offset += sizeof(*buf) >> 2;
+ 
+ 		if (buf->input_handle) {
++			if (f->num_fences >= ARRAY_SIZE(fences)) {
++				rc = -EINVAL;
++				goto free_exit;
++			}
+ 			/* Check fence_type? */
+ 			fences[f->num_fences].h_synx = buf->input_handle;
+ 			f->num_fences++;
+@@ -620,6 +634,10 @@ kernel_fence:
+ 		buf_offset += sizeof(*buf) >> 2;
+ 
+ 		if (buf->output_handle) {
++			if (f->num_fences >= ARRAY_SIZE(fences)) {
++				rc = -EINVAL;
++				goto free_exit;
++			}
+ 			/* Check fence_type? */
+ 			fences[f->num_fences].h_synx = buf->output_handle;
+ 			f->num_fences++;
+@@ -731,7 +749,7 @@ int msm_cvp_session_delete(struct msm_cvp_inst *inst)
+ 	return 0;
+ }
+ 
+-int msm_cvp_session_create(struct msm_cvp_inst *inst)
++static int __cvp_session_create(struct msm_cvp_inst *inst)
+ {
+ 	int rc = 0, rc1 = 0;
+ 	struct cvp_session_queue *sq;
+@@ -757,14 +775,20 @@ int msm_cvp_session_create(struct msm_cvp_inst *inst)
+ 		goto fail_create;
+ 	}
+ 
++	/* Prepare Synx before giving ARP buffers to firmware. */
++	rc = inst->core->synx_ftbl->cvp_sess_init_synx(inst);
++	if (rc)
++		goto fail_init;
++
+ 	rc = cvp_comm_set_arp_buffers(inst);
+ 	if (rc) {
+ 		dprintk(CVP_ERR,
+ 				"Failed to set ARP buffers\n");
++		if (inst->core->synx_ftbl->cvp_sess_deinit_synx(inst))
++			dprintk(CVP_ERR, "Synx cleanup failed\n");
+ 		goto fail_init;
+ 	}
+ 
+-	inst->core->synx_ftbl->cvp_sess_init_synx(inst);
+ 	sq = &inst->session_queue;
+ 	spin_lock(&sq->lock);
+ 	sq->state = QUEUE_ACTIVE;
+@@ -779,16 +803,34 @@ fail_create:
+ 	return rc;
+ }
+ 
+-static int session_state_check_init(struct msm_cvp_inst *inst)
++static int cvp_create_locked(struct msm_cvp_inst *inst, bool lazy)
+ {
++	int rc;
++
++	if (!inst || !inst->core)
++		return -EINVAL;
++	/* try_state takes sync_lock internally. Hold a separate lock through ARP. */
++	mutex_lock(&inst->create_lock);
+ 	mutex_lock(&inst->lock);
+-	if (inst->state == MSM_CVP_OPEN || inst->state == MSM_CVP_OPEN_DONE) {
++	if (lazy && inst->state == MSM_CVP_OPEN_DONE) {
+ 		mutex_unlock(&inst->lock);
+-		return 0;
++		rc = 0;
++	} else {
++		mutex_unlock(&inst->lock);
++		rc = __cvp_session_create(inst);
+ 	}
+-	mutex_unlock(&inst->lock);
++	mutex_unlock(&inst->create_lock);
++	return rc;
++}
+ 
+-	return msm_cvp_session_create(inst);
++int msm_cvp_session_create(struct msm_cvp_inst *inst)
++{
++	return cvp_create_locked(inst, false);
++}
++
++static int session_state_check_init(struct msm_cvp_inst *inst)
++{
++	return cvp_create_locked(inst, true);
+ }
+ 
+ static int cvp_fence_thread_start(struct msm_cvp_inst *inst)
+diff --git a/soc-repo/vendor/eva/msm/eva/msm_cvp_core.c b/soc-repo/vendor/eva/msm/eva/msm_cvp_core.c
+index e047288..7d32a74 100644
+--- a/soc-repo/vendor/eva/msm/eva/msm_cvp_core.c
++++ b/soc-repo/vendor/eva/msm/eva/msm_cvp_core.c
+@@ -189,6 +189,7 @@ struct msm_cvp_inst *msm_cvp_open(int session_type, struct task_struct *task)
+ 
+ 	pr_info(CVP_DBG_TAG "%s opening cvp instance: %pK type %d cnt %d\n",
+ 		"sess", task->comm, inst, session_type, instance_count);
++	mutex_init(&inst->create_lock);
+ 	mutex_init(&inst->sync_lock);
+ 	mutex_init(&inst->lock);
+ 	spin_lock_init(&inst->event_handler.lock);
+@@ -252,6 +253,7 @@ fail_init:
+ 	mutex_lock(&core->lock);
+ 	list_del(&inst->list);
+ 	mutex_unlock(&core->lock);
++	mutex_destroy(&inst->create_lock);
+ 	mutex_destroy(&inst->sync_lock);
+ 	mutex_destroy(&inst->lock);
+ 
+@@ -459,6 +461,7 @@ int msm_cvp_destroy(struct msm_cvp_inst *inst)
+ 	kfree(inst->cvpwnccbufs_table);
+ 	inst->cvpwnccbufs_table = NULL;
+ 
++	mutex_destroy(&inst->create_lock);
+ 	mutex_destroy(&inst->sync_lock);
+ 	mutex_destroy(&inst->lock);
+ 
+diff --git a/soc-repo/vendor/eva/msm/eva/msm_cvp_internal.h b/soc-repo/vendor/eva/msm/eva/msm_cvp_internal.h
+index 8ac3e72..64de434 100644
+--- a/soc-repo/vendor/eva/msm/eva/msm_cvp_internal.h
++++ b/soc-repo/vendor/eva/msm/eva/msm_cvp_internal.h
+@@ -351,7 +351,7 @@ struct msm_cvp_core {
+ struct msm_cvp_inst {
+ 	struct list_head list;
+ 	struct list_head dsp_list;
+-	struct mutex sync_lock, lock;
++	struct mutex sync_lock, lock, create_lock;
+ 	struct msm_cvp_core *core;
+ 	enum session_type session_type;
+ 	u32 dsp_handle;
+diff --git a/soc-repo/vendor/eva/msm/eva/msm_cvp_synx.c b/soc-repo/vendor/eva/msm/eva/msm_cvp_synx.c
+index f55ca1c..845f603 100644
+--- a/soc-repo/vendor/eva/msm/eva/msm_cvp_synx.c
++++ b/soc-repo/vendor/eva/msm/eva/msm_cvp_synx.c
+@@ -20,9 +20,12 @@ static int cvp_sess_init_synx_v2(struct msm_cvp_inst *inst)
+ 	params.name = "cvp-kernel-client";
+ 	params.id = SYNX_CLIENT_EVA_CTX0;
+ 	inst->synx_session_id = synx_initialize(&params);
+-	if (IS_ERR_OR_NULL(&inst->synx_session_id)) {
+-		dprintk(CVP_ERR, "%s synx_initialize failed\n", __func__);
+-		return -EFAULT;
++	if (IS_ERR_OR_NULL(inst->synx_session_id)) {
++		int rc = PTR_ERR(inst->synx_session_id) ?: -EIO;
++
++		inst->synx_session_id = NULL;
++		dprintk(CVP_ERR, "%s synx_initialize failed %d\n", __func__, rc);
++		return rc;
+ 	}
+ 
+ 	return 0;
+@@ -30,12 +33,16 @@ static int cvp_sess_init_synx_v2(struct msm_cvp_inst *inst)
+ 
+ static int cvp_sess_deinit_synx_v2(struct msm_cvp_inst *inst)
+ {
++	struct synx_session *session;
++
+ 	if (!inst) {
+ 		dprintk(CVP_ERR, "Used invalid sess in deinit_synx\n");
+ 		return -EINVAL;
+ 	}
+-	synx_uninitialize(inst->synx_session_id);
+-	return 0;
++	session = xchg(&inst->synx_session_id, NULL);
++	if (IS_ERR_OR_NULL(session))
++		return 0;
++	return synx_uninitialize(session);
+ }
+ 
+ static void cvp_dump_fence_queue_v2(struct msm_cvp_inst *inst)
+@@ -77,13 +84,18 @@ static int cvp_import_synx_v2(struct msm_cvp_inst *inst,
+ 		struct cvp_fence_command *fc,
+ 		u32 *fence)
+ {
+-	int rc = 0, rr = 0;
++	int rc = 0;
+ 	int i;
+ 	struct eva_kmd_fence *fs;
+ 	struct synx_import_params params = {0};
+ 	u32 h_synx;
+ 	struct synx_session *ssid;
+ 
++	if (fc->num_fences > ARRAY_SIZE(fc->synx) ||
++	    fc->output_index > fc->num_fences ||
++	    IS_ERR_OR_NULL(inst->synx_session_id))
++		return -EINVAL;
++
+ 	fs = (struct eva_kmd_fence *)fence;
+ 	ssid = inst->synx_session_id;
+ 
+@@ -102,12 +114,20 @@ static int cvp_import_synx_v2(struct msm_cvp_inst *inst,
+ 				dprintk(CVP_ERR,
+ 					"%s: %u synx_import failed\n",
+ 					__func__, h_synx);
+-				rr = rc;
++				/* Only previous successful imports are owned. */
++				while (i > 0) {
++					u32 *handle = &fc->synx[--i];
++
++					if (*handle && synx_release(ssid, *handle))
++						dprintk(CVP_ERR, "synx rollback failed\n");
++					*handle = 0;
++				}
++				return rc;
+ 			}
+ 		}
+ 	}
+ 
+-	return rr;
++	return 0;
+ }
+ 
+ static int cvp_release_synx_v2(struct msm_cvp_inst *inst,

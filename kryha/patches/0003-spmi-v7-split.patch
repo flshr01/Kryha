@@ -1,0 +1,163 @@
+Subject: [PATCH] spmi: pmic-arb: distinguish hardware bus 1 from local slot 0 on split Cliffs v7
+
+diff --git a/soc-repo/drivers/spmi/spmi-pmic-arb.c b/soc-repo/drivers/spmi/spmi-pmic-arb.c
+--- a/soc-repo/drivers/spmi/spmi-pmic-arb.c
++++ b/soc-repo/drivers/spmi/spmi-pmic-arb.c
+@@ -202,8 +202,9 @@
+  * @core_size:		core register base size
+  * @apid_map:		on v8, APID mapping table register base
+  * @channel:		execution environment channel to use for accesses.
+  * @ee:			the current Execution Environment
++ * @legacy_bus_id:	hardware bus of a standalone legacy v7 instance
+  * @ver_ops:		version dependent operations.
+  * @max_periphs:	Number of elements in apid_data[]
+  * @buses:		per arbiter buses instances
+  * @buses_available:	number of buses registered
+@@ -216,8 +217,9 @@
+ 	resource_size_t		core_size;
+ 	void __iomem		*apid_map;
+ 	u8			channel;
+ 	u8			ee;
++	u8			legacy_bus_id;
+ 	const struct pmic_arb_ver_ops *ver_ops;
+ 	int			max_periphs;
+ 	struct spmi_pmic_arb_bus *buses[PMIC_ARB_MAX_BUSES];
+ 	int			buses_available;
+@@ -1433,18 +1435,88 @@
+ 
+ 	return 0;
+ }
+ 
++/*
++ * Some Cliffs DTs describe one v7 arbiter as two platform devices. Keep
++ * exclusive ownership on bus 0. Allow the extra mapping only on bus 1
++ * when its explicit supplier is bus 0 with all three windows identical.
++ */
++static bool pmic_arb_v7_shared_windows(struct platform_device *pdev)
++{
++	static const char * const names[] = { "core", "obsrvr", "chnls" };
++	struct device_node *peer;
++	struct resource other, *res;
++	bool shared = false;
++	u32 id;
++	int idx;
++	size_t i;
++
++	peer = of_parse_phandle(pdev->dev.of_node, "depends-on-supply", 0);
++	if (!peer)
++		return false;
++
++	if (!of_device_is_available(peer) ||
++	    !of_device_is_compatible(peer, "qcom,spmi-pmic-arb") ||
++	    of_property_count_u32_elems(peer, "qcom,bus-id") != 1 ||
++	    of_property_read_u32(peer, "qcom,bus-id", &id) || id)
++		goto out;
++
++	for (i = 0; i < ARRAY_SIZE(names); i++) {
++		res = platform_get_resource_byname(pdev, IORESOURCE_MEM, names[i]);
++		idx = of_property_match_string(peer, "reg-names", names[i]);
++		if (!res || idx < 0 || of_address_to_resource(peer, idx, &other) ||
++		    res->start != other.start || res->end != other.end)
++			goto out;
++	}
++	shared = true;
++out:
++	of_node_put(peer);
++	return shared;
++}
++
+ static int pmic_arb_get_core_resources_v7(struct platform_device *pdev,
+ 					  void __iomem *core)
+ {
+ 	struct spmi_pmic_arb *pmic_arb = platform_get_drvdata(pdev);
++	struct device *dev = &pdev->dev;
++	struct device_node *np = dev->of_node;
++	struct resource *res;
++	u32 id;
+ 
+ 	pmic_arb->core = core;
+ 
+ 	pmic_arb->max_periphs = PMIC_ARB_MAX_PERIPHS_V7;
+ 
+-	return pmic_arb_get_obsrvr_chnls_v2(pdev);
++	if (!of_device_is_compatible(of_root, "qcom,cliffs") ||
++	    !of_device_is_compatible(np, "qcom,spmi-pmic-arb") ||
++	    !of_find_property(np, "qcom,bus-id", NULL))
++		return pmic_arb_get_obsrvr_chnls_v2(pdev);
++
++	if (of_property_count_u32_elems(np, "qcom,bus-id") != 1 ||
++	    of_property_read_u32(np, "qcom,bus-id", &id) || id > 1)
++		return dev_err_probe(dev, -EINVAL, "invalid v7 qcom,bus-id\n");
++
++	pmic_arb->legacy_bus_id = id;
++	if (!id || !pmic_arb_v7_shared_windows(pdev))
++		return pmic_arb_get_obsrvr_chnls_v2(pdev);
++
++	res = platform_get_resource_byname(pdev, IORESOURCE_MEM, "obsrvr");
++	if (!res)
++		return -EINVAL;
++	pmic_arb->rd_base = devm_ioremap(dev, res->start, resource_size(res));
++	if (!pmic_arb->rd_base)
++		return -ENOMEM;
++
++	res = platform_get_resource_byname(pdev, IORESOURCE_MEM, "chnls");
++	if (!res)
++		return -EINVAL;
++	pmic_arb->wr_base = devm_ioremap(dev, res->start, resource_size(res));
++	if (!pmic_arb->wr_base)
++		return -ENOMEM;
++	pmic_arb->wr_base_phys = res->start;
++
++	return 0;
+ }
+ 
+ /*
+  * Arbiter v7 supports 2 buses. Each bus will get a different apid count, read
+@@ -2286,22 +2358,23 @@
+ 	bus->intr = intr;
+ 	bus->cnfg = cnfg;
+ 	bus->irq = irq;
+ 	bus->spmic = ctrl;
+-	bus->id = bus_index;
++	/* buses[] is local to pdev. The APID bank is a hardware property. */
++	bus->id = pmic_arb->legacy_bus_id ?: bus_index;
+ 
+ 	if (pmic_arb->ver_ops->get_bus_resources) {
+ 		ret = pmic_arb->ver_ops->get_bus_resources(pdev, node, bus);
+ 		if (ret)
+ 			return ret;
+ 	}
+ 
+-	ret = pmic_arb->ver_ops->init_apid(bus, bus_index);
++	ret = pmic_arb->ver_ops->init_apid(bus, bus->id);
+ 	if (ret)
+ 		return ret;
+ 
+ 	if (irq > 0) {
+-		dev_dbg(&pdev->dev, "adding irq domain for bus %d\n", bus_index);
++		dev_dbg(&pdev->dev, "adding irq domain for bus %d\n", bus->id);
+ 
+ 		bus->domain = irq_domain_add_tree(node,
+ 						  &pmic_arb_irq_domain_ops, bus);
+ 		if (!bus->domain) {
+@@ -2315,16 +2388,19 @@
+ 		dev_dbg(&pdev->dev, "not supporting PMIC interrupts\n");
+ 	}
+ 
+ 	ctrl->dev.of_node = node;
+-	dev_set_name(&ctrl->dev, "spmi-%d", bus_index);
++	dev_set_name(&ctrl->dev, "spmi-%d", bus->id);
+ 
+ 	ret = devm_spmi_controller_add(dev, ctrl);
+ 	if (ret)
+ 		return ret;
+ 
+ 	spmi_pmic_arb_debugfs_init(bus);
+ 
++	if (pmic_arb->legacy_bus_id)
++		dev_info(dev, "v7 bus %u registered, APID base %u count %d\n",
++			 bus->id, bus->base_apid, bus->apid_count);
+ 	pmic_arb->buses_available++;
+ 
+ 	return 0;
+ }

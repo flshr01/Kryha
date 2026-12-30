@@ -1,0 +1,446 @@
+diff --git a/soc-repo/vendor/graphics/adreno.c b/soc-repo/vendor/graphics/adreno.c
+index 85bb45a..f67930a 100644
+--- a/soc-repo/vendor/graphics/adreno.c
++++ b/soc-repo/vendor/graphics/adreno.c
+@@ -1562,7 +1562,9 @@ int adreno_device_probe(struct platform_device *pdev,
+ 		kgsl_mmu_set_feature(device, KGSL_MMU_FORCE_LLCC_NWA);
+ 
+ 	 /* Bind the components before doing the KGSL platform probe. */
++	pr_info_once("F6B3 kgsl=components-enter\n");
+ 	status = component_bind_all(dev, NULL);
++	pr_info_once("F6B3 kgsl=components rc=%d\n", status);
+ 	if (status)
+ 		goto err_remove_llcc;
+ 
+@@ -1599,12 +1601,15 @@ int adreno_device_probe(struct platform_device *pdev,
+ 		priv |= KGSL_MEMDESC_PRIVILEGED;
+ 
+ 	kgsl_mutex_lock(&device->mutex);
++	pr_info_once("F6B3 kgsl=memstore-enter\n");
+ 	device->memstore = kgsl_allocate_global(device,
+ 		KGSL_MEMSTORE_SIZE, 0, 0, priv, "memstore");
+-	adreno_profile_init(adreno_dev);
++	status = PTR_ERR_OR_ZERO(device->memstore);
++	pr_info_once("F6B3 kgsl=memstore rc=%d\n", status);
++	if (!status)
++		adreno_profile_init(adreno_dev);
+ 	kgsl_mutex_unlock(&device->mutex);
+ 
+-	status = PTR_ERR_OR_ZERO(device->memstore);
+ 	if (status) {
+ 		trace_array_put(device->fence_trace_array);
+ 		kgsl_device_platform_remove(device);
+@@ -1701,11 +1706,15 @@ static int adreno_bind(struct device *dev)
+ 	int ret;
+ 	u32 chipid;
+ 
++	pr_info_once("F6B3 kgsl=bind-enter\n");
+ 	gpucore = adreno_identify_gpu(pdev, &chipid);
+-	if (IS_ERR(gpucore))
++	if (IS_ERR(gpucore)) {
++		pr_info_once("F6B3 kgsl=identify rc=%ld\n", PTR_ERR(gpucore));
+ 		return PTR_ERR(gpucore);
++	}
+ 
+ 	ret = gpucore->gpudev->probe(pdev, chipid, gpucore);
++	pr_info_once("F6B3 kgsl=bind-probe rc=%d\n", ret);
+ 
+ 	if (!ret) {
+ 		struct kgsl_device *device = dev_get_drvdata(dev);
+diff --git a/soc-repo/vendor/graphics/adreno_gen7_gmu.c b/soc-repo/vendor/graphics/adreno_gen7_gmu.c
+index 0b8aaf0..801eb38 100644
+--- a/soc-repo/vendor/graphics/adreno_gen7_gmu.c
++++ b/soc-repo/vendor/graphics/adreno_gen7_gmu.c
+@@ -2066,12 +2066,16 @@ int gen7_gmu_probe(struct kgsl_device *device,
+ 	if (ret)
+ 		return ret;
+ 
++	pr_info_once("F6B3 kgsl=gmu-clock-enter\n");
+ 	ret = gmu_core_clk_probe(device);
++	pr_info_once("F6B3 kgsl=gmu-clock rc=%d\n", ret);
+ 	if (ret)
+ 		return ret;
+ 
+ 	/* Set up GMU IOMMU and shared memory with GMU */
++	pr_info_once("F6B3 kgsl=gmu-iommu-enter\n");
+ 	ret = gmu_core_iommu_init(device);
++	pr_info_once("F6B3 kgsl=gmu-iommu rc=%d\n", ret);
+ 	if (ret)
+ 		goto error;
+ 
+@@ -2094,7 +2098,9 @@ int gen7_gmu_probe(struct kgsl_device *device,
+ 		adreno_dev->gmu_ab = true;
+ 
+ 	/* Populates RPMh configurations */
++	pr_info_once("F6B3 kgsl=rpmh-enter\n");
+ 	ret = gen7_build_rpmh_tables(adreno_dev);
++	pr_info_once("F6B3 kgsl=rpmh rc=%d\n", ret);
+ 	if (ret)
+ 		goto error;
+ 
+diff --git a/soc-repo/vendor/graphics/adreno_gen7_hwsched.c b/soc-repo/vendor/graphics/adreno_gen7_hwsched.c
+index 6108fad..a48f53e 100644
+--- a/soc-repo/vendor/graphics/adreno_gen7_hwsched.c
++++ b/soc-repo/vendor/graphics/adreno_gen7_hwsched.c
+@@ -208,6 +208,7 @@ static int gen7_hwsched_gmu_first_boot(struct adreno_device *adreno_dev)
+ 	gen7_gmu_register_config(adreno_dev);
+ 
+ 	ret = gen7_gmu_version_info(adreno_dev);
++	pr_info_once("F6B3 kgsl=gmu-version core=%u rc=%d\n", device->gmu_core.ver.core, ret);
+ 	if (ret)
+ 		goto clks_gdsc_off;
+ 
+@@ -978,7 +979,9 @@ static int gen7_hwsched_first_open(struct adreno_device *adreno_dev)
+ 	 * Do the one time settings that need to happen when we
+ 	 * attempt to boot the gpu the very first time
+ 	 */
++	pr_info_once("F6B3 kgsl=first-open-enter\n");
+ 	ret = gen7_hwsched_first_boot(adreno_dev);
++	pr_info_once("F6B3 kgsl=first-open rc=%d\n", ret);
+ 	if (ret)
+ 		return ret;
+ 
+diff --git a/soc-repo/vendor/graphics/adreno_hwsched.c b/soc-repo/vendor/graphics/adreno_hwsched.c
+index 5cac152..f4c9044 100644
+--- a/soc-repo/vendor/graphics/adreno_hwsched.c
++++ b/soc-repo/vendor/graphics/adreno_hwsched.c
+@@ -437,11 +437,11 @@ static int adreno_hwsched_alloc_preempt_record_gmem(struct adreno_device *adreno
+ 			curr_gmem_size, 0, flags, priv,
+ 			(entry->desc.mem_kind == HFI_MEMKIND_CSW_PRIV_SECURE) ?
+ 			"sec_preempt_record_gmem" : "preempt_record_gmem");
+-	if (!*md) {
++	if (IS_ERR(*md)) {
+ 		dev_err_ratelimited(GMU_PDEV_DEV(device),
+ 			"Failed to allocate gmem preempt record for rb:%d\n", level);
+ 		ret = PTR_ERR(*md);
+-		kfree(*md);
++		*md = NULL;
+ 	}
+ unlock:
+ 	kgsl_mutex_unlock(&device->mutex);
+diff --git a/soc-repo/vendor/graphics/kgsl_iommu.c b/soc-repo/vendor/graphics/kgsl_iommu.c
+index 3c62e68..02b7145 100644
+--- a/soc-repo/vendor/graphics/kgsl_iommu.c
++++ b/soc-repo/vendor/graphics/kgsl_iommu.c
+@@ -796,6 +796,8 @@ static u32 KGSL_IOMMU_GET_CTX_REG(struct kgsl_iommu_context *ctx, u32 offset)
+ static int kgsl_iommu_get_gpuaddr(struct kgsl_pagetable *pagetable,
+ 		struct kgsl_memdesc *memdesc);
+ 
++static void kgsl_iommu_put_gpuaddr(struct kgsl_memdesc *memdesc);
++
+ #define KGSL_GLOBAL_MEM_PAGES (KGSL_IOMMU_GLOBAL_MEM_SIZE >> PAGE_SHIFT)
+ 
+ static u64 global_get_offset(struct kgsl_device *device, u64 size,
+@@ -848,36 +850,66 @@ static int kgsl_iommu_reserve_global_gpuaddr(struct kgsl_mmu *mmu,
+ 	if (memdesc->gpuaddr)
+ 		return -EINVAL;
+ 
+-	if (memdesc->flags & KGSL_MEMFLAGS_SECURE) {
+-		int ret = kgsl_iommu_get_gpuaddr(mmu->securepagetable, memdesc);
+-
+-		WARN_ON(ret);
++	if (kgsl_memdesc_is_secured(memdesc)) {
++		if (IS_ERR_OR_NULL(mmu->securepagetable))
++			return -ENODEV;
+ 
+-		return ret;
++		return kgsl_iommu_get_gpuaddr(mmu->securepagetable, memdesc);
+ 	}
+ 
+-	offset = global_get_offset(device, memdesc->size + padding, &memdesc->priv);
++	if (IS_ERR_OR_NULL(mmu->defaultpagetable))
++		return -ENODEV;
+ 
++	offset = global_get_offset(device, memdesc->size + padding, &memdesc->priv);
+ 	if (IS_ERR_VALUE(offset))
+ 		return -ENOSPC;
+ 
+ 	memdesc->gpuaddr = mmu->defaultpagetable->global_base + offset;
+-
+ 	return 0;
+ }
+ 
+-static void kgsl_iommu_map_global(struct kgsl_mmu *mmu,
++static int kgsl_iommu_map_global(struct kgsl_mmu *mmu,
+ 		struct kgsl_memdesc *memdesc, u32 padding)
+ {
+-	if (!memdesc->gpuaddr) {
+-		if (kgsl_iommu_reserve_global_gpuaddr(mmu, memdesc, padding))
+-			return;
++	bool secure = kgsl_memdesc_is_secured(memdesc);
++	bool reserve = !memdesc->gpuaddr;
++	struct kgsl_pagetable *pt = secure ? mmu->securepagetable : mmu->defaultpagetable;
++	int ret;
++
++	/* HFI suballocations can arrive with an existing GPU address. */
++	if (IS_ERR_OR_NULL(pt)) {
++		pr_info_once("F6B3 kgsl=global-no-pt secure=%d\n", secure);
++		return -ENODEV;
+ 	}
+ 
+-	if (memdesc->flags & KGSL_MEMFLAGS_SECURE)
+-		kgsl_iommu_secure_map(mmu->securepagetable, memdesc);
+-	else
+-		kgsl_iommu_default_map(mmu->defaultpagetable, memdesc);
++	if (reserve) {
++		ret = kgsl_iommu_reserve_global_gpuaddr(mmu, memdesc, padding);
++		if (ret)
++			return ret;
++	}
++
++	ret = secure ? kgsl_iommu_secure_map(pt, memdesc) :
++		kgsl_iommu_default_map(pt, memdesc);
++	if (!ret)
++		return 0;
++
++	pr_info_once("F6B3 kgsl=global-map secure=%d rc=%d\n", secure, ret);
++	/* A suballocation never owns its parent's reservation. */
++	if (reserve) {
++		if (secure) {
++			kgsl_iommu_put_gpuaddr(memdesc);
++			memdesc->pagetable = NULL;
++		} else {
++			struct kgsl_device *device = KGSL_MMU_DEVICE(mmu);
++			u64 offset = memdesc->gpuaddr - pt->global_base;
++
++			bitmap_clear(device->global_map, offset >> PAGE_SHIFT,
++				(memdesc->size + padding) >> PAGE_SHIFT);
++		}
++		memdesc->gpuaddr = 0;
++	}
++
++	return ret;
+ }
+ 
+ /* Print the mem entry for the pagefault debugging */
+@@ -1415,7 +1447,7 @@ static void kgsl_iommu_destroy_default_pagetable(struct kgsl_pagetable *pagetabl
+ 	struct kgsl_global_memdesc *md;
+ 
+ 	list_for_each_entry(md, &device->globals, node) {
+-		if (md->memdesc.flags & KGSL_MEMFLAGS_SECURE)
++		if (kgsl_memdesc_is_secured(&md->memdesc))
+ 			continue;
+ 
+ 		kgsl_iommu_default_unmap(pagetable, &md->memdesc);
+@@ -2467,8 +2499,7 @@ static int kgsl_iommu_get_gpuaddr(struct kgsl_pagetable *pagetable,
+ 	if (WARN_ON(kgsl_memdesc_use_cpu_map(memdesc)))
+ 		return -EINVAL;
+ 
+-	if (memdesc->flags & KGSL_MEMFLAGS_SECURE &&
+-			pagetable->name != KGSL_MMU_SECURE_PT)
++	if (kgsl_memdesc_is_secured(memdesc) && pagetable->name != KGSL_MMU_SECURE_PT)
+ 		return -EINVAL;
+ 
+ 	size = kgsl_memdesc_footprint(memdesc);
+@@ -2557,7 +2588,7 @@ static int kgsl_iommu_setup_context(struct kgsl_mmu *mmu,
+ 		struct kgsl_iommu_context *context, const char *name,
+ 		iommu_fault_handler_t handler)
+ {
+-	struct device_node *node = of_find_node_by_name(parent, name);
++	struct device_node *node = of_get_child_by_name(parent, name);
+ 	struct platform_device *pdev;
+ 	struct kgsl_device *device = KGSL_MMU_DEVICE(mmu);
+ 	int ret;
+@@ -2566,6 +2597,10 @@ static int kgsl_iommu_setup_context(struct kgsl_mmu *mmu,
+ 		return -ENOENT;
+ 
+ 	pdev = of_find_device_by_node(node);
++	if (!pdev) {
++		of_node_put(node);
++		return -EPROBE_DEFER;
++	}
+ 	ret = of_dma_configure(&pdev->dev, node, true);
+ 	of_node_put(node);
+ 
+@@ -2592,7 +2627,9 @@ static int kgsl_iommu_setup_context(struct kgsl_mmu *mmu,
+ 
+ 	_enable_gpuhtw_llc(mmu, context->domain);
+ 
++	pr_info_once("F6B3 kgsl=user-attach-enter\n");
+ 	ret = iommu_attach_device(context->domain, &context->pdev->dev);
++	pr_info_once("F6B3 kgsl=user-attach rc=%d\n", ret);
+ 	if (ret) {
+ 		/* FIXME: put back the device here? */
+ 		iommu_domain_free(context->domain);
+@@ -2709,11 +2746,15 @@ static int iommu_probe_secure_context(struct kgsl_device *device,
+ 	if (!mmu->secured)
+ 		return -EPERM;
+ 
+-	node = of_find_node_by_name(parent, "gfx3d_secure");
++	node = of_get_child_by_name(parent, "gfx3d_secure");
+ 	if (!node)
+ 		return -ENOENT;
+ 
+ 	pdev = of_find_device_by_node(node);
++	if (!pdev) {
++		of_node_put(node);
++		return -EPROBE_DEFER;
++	}
+ 	ret = of_dma_configure(&pdev->dev, node, true);
+ 	of_node_put(node);
+ 
+@@ -2744,7 +2785,9 @@ static int iommu_probe_secure_context(struct kgsl_device *device,
+ 
+ 	_enable_gpuhtw_llc(mmu, context->domain);
+ 
++	pr_info_once("F6B3 kgsl=secure-attach-enter\n");
+ 	ret = iommu_attach_device(context->domain, &context->pdev->dev);
++	pr_info_once("F6B3 kgsl=secure-attach rc=%d\n", ret);
+ 	if (ret) {
+ 		iommu_domain_free(context->domain);
+ 		/* FIXME: Put way the device */
+@@ -2792,7 +2835,7 @@ static const struct kgsl_mmu_ops kgsl_iommu_ops;
+ static void kgsl_iommu_check_config(struct kgsl_mmu *mmu,
+ 		struct device_node *parent)
+ {
+-	struct device_node *node = of_find_node_by_name(parent, "gfx3d_user");
++	struct device_node *node = of_get_child_by_name(parent, "gfx3d_user");
+ 	struct device_node *phandle;
+ 
+ 	if (!node)
+@@ -2818,7 +2861,6 @@ int kgsl_iommu_bind(struct kgsl_device *device, struct platform_device *pdev)
+ 	struct kgsl_iommu *iommu = KGSL_IOMMU(device);
+ 	struct kgsl_mmu *mmu = &device->mmu;
+ 	struct device_node *node = pdev->dev.of_node;
+-	struct kgsl_global_memdesc *md;
+ 	struct resource *res;
+ 
+ 	/* Create a kmem cache for the pagetable address objects */
+@@ -2889,26 +2931,20 @@ int kgsl_iommu_bind(struct kgsl_device *device, struct platform_device *pdev)
+ 	kgsl_iommu_check_config(mmu, node);
+ 
+ 	/* Probe the default pagetable */
++	pr_info_once("F6B3 kgsl=user-probe-enter\n");
+ 	ret = iommu_probe_user_context(device, node);
++	pr_info_once("F6B3 kgsl=user-probe rc=%d\n", ret);
+ 	if (ret)
+ 		goto err;
+ 
+-	/* Probe the secure pagetable (this is optional) */
+-	iommu_probe_secure_context(device, node);
+-
+-	/* Map any globals that might have been created early */
+-	list_for_each_entry(md, &device->globals, node) {
+-
+-		if (md->memdesc.flags & KGSL_MEMFLAGS_SECURE) {
+-			if (IS_ERR_OR_NULL(mmu->securepagetable))
+-				continue;
+-
+-			kgsl_iommu_secure_map(mmu->securepagetable,
+-				&md->memdesc);
+-		} else
+-			kgsl_iommu_default_map(mmu->defaultpagetable,
+-				&md->memdesc);
+-	}
++	/* A missing secure context must never redirect a secure mapping. */
++	pr_info_once("F6B3 kgsl=secure-probe-enter\n");
++	ret = iommu_probe_secure_context(device, node);
++	if (!ret && IS_ERR_OR_NULL(mmu->securepagetable))
++		ret = mmu->securepagetable ? PTR_ERR(mmu->securepagetable) : -ENODEV;
++	if (ret)
++		mmu->secured = false;
++	pr_info_once("F6B3 kgsl=secure-probe rc=%d\n", ret);
+ 
+ 	/* QDSS is supported only when QCOM_KGSL_QDSS_STM is enabled */
+ 	if (IS_ENABLED(CONFIG_QCOM_KGSL_QDSS_STM))
+diff --git a/soc-repo/vendor/graphics/kgsl_mmu.c b/soc-repo/vendor/graphics/kgsl_mmu.c
+index cb4e1ed..f28ee94 100644
+--- a/soc-repo/vendor/graphics/kgsl_mmu.c
++++ b/soc-repo/vendor/graphics/kgsl_mmu.c
+@@ -510,13 +510,20 @@ int kgsl_mmu_reserve_global_gpuaddr(struct kgsl_device *device,
+ 	return -EINVAL;
+ }
+ 
+-void kgsl_mmu_map_global(struct kgsl_device *device,
++int kgsl_mmu_map_global(struct kgsl_device *device,
+ 		struct kgsl_memdesc *memdesc, u32 padding)
+ {
+ 	struct kgsl_mmu *mmu = &(device->mmu);
+ 
+ 	if (MMU_OP_VALID(mmu, mmu_map_global))
+-		mmu->mmu_ops->mmu_map_global(mmu, memdesc, padding);
++		return mmu->mmu_ops->mmu_map_global(mmu, memdesc, padding);
++
++	/* NOMMU allocations already have a physical address. */
++	if (mmu->mmu_ops && mmu->type == KGSL_MMU_TYPE_NONE &&
++			memdesc->gpuaddr && !kgsl_memdesc_is_secured(memdesc))
++		return 0;
++
++	return -EINVAL;
+ }
+ 
+ int kgsl_mmu_pagetable_get_context_bank(struct kgsl_pagetable *pagetable,
+diff --git a/soc-repo/vendor/graphics/kgsl_mmu.h b/soc-repo/vendor/graphics/kgsl_mmu.h
+index e40913a..d9f3580 100644
+--- a/soc-repo/vendor/graphics/kgsl_mmu.h
++++ b/soc-repo/vendor/graphics/kgsl_mmu.h
+@@ -118,7 +118,7 @@ struct kgsl_mmu_ops {
+ 	int (*mmu_init_pt)(struct kgsl_mmu *mmu, struct kgsl_pagetable *pt);
+ 	struct kgsl_pagetable * (*mmu_getpagetable)(struct kgsl_mmu *mmu,
+ 			unsigned long name);
+-	void (*mmu_map_global)(struct kgsl_mmu *mmu,
++	int (*mmu_map_global)(struct kgsl_mmu *mmu,
+ 		struct kgsl_memdesc *memdesc, u32 padding);
+ 	int (*mmu_reserve_global_gpuaddr)(struct kgsl_mmu *mmu, struct kgsl_memdesc *memdesc,
+ 			u32 padding);
+@@ -401,8 +401,10 @@ int kgsl_mmu_reserve_global_gpuaddr(struct kgsl_device *device,
+  * @padding: Any padding to add to the end of the VA allotment (in bytes)
+  *
+  * Map a buffer as globally accessible in all pagetable contexts
++ *
++ * Return: 0 on success and negative error on failure
+  */
+-void kgsl_mmu_map_global(struct kgsl_device *device,
++int kgsl_mmu_map_global(struct kgsl_device *device,
+ 		struct kgsl_memdesc *memdesc, u32 padding);
+ 
+ /**
+diff --git a/soc-repo/vendor/graphics/kgsl_sharedmem.c b/soc-repo/vendor/graphics/kgsl_sharedmem.c
+index 239fda9..d160478 100644
+--- a/soc-repo/vendor/graphics/kgsl_sharedmem.c
++++ b/soc-repo/vendor/graphics/kgsl_sharedmem.c
+@@ -2128,12 +2128,19 @@ struct kgsl_memdesc *kgsl_allocate_global_fixed(struct kgsl_device *device,
+ 	atomic_set(&gmd->memdesc.priv, KGSL_MEMDESC_GLOBAL);
+ 	gmd->name = name;
+ 
++	ret = kgsl_mmu_map_global(device, &gmd->memdesc, 0);
++	if (ret) {
++		sg_free_table(gmd->memdesc.sgt);
++		kfree(gmd->memdesc.sgt);
++		kfree(gmd);
++		return ERR_PTR(ret);
++	}
++
+ 	/*
+ 	 * No lock here, because this function is only called during probe/init
+ 	 * while the caller is holding the mutex
+ 	 */
+ 	list_add_tail(&gmd->node, &device->globals);
+-	kgsl_mmu_map_global(device, &gmd->memdesc, 0);
+ 
+ 	return &gmd->memdesc;
+ }
+@@ -2172,13 +2179,17 @@ struct kgsl_memdesc *kgsl_alloc_map_gpu_global(struct kgsl_device *device,
+ 
+ 	md->name = name;
+ 
+-	/*
+-	 * No lock here, because this function is only called during probe/init
+-	 * while the caller is holding the mute
+-	 */
+-	list_add_tail(&md->node, &device->globals);
++	ret = kgsl_mmu_map_global(device, &md->memdesc, padding);
++	if (ret) {
++		/* The caller retains ownership of a pre-reserved address. */
++		if (gpuaddr)
++			md->memdesc.gpuaddr = 0;
++		kgsl_sharedmem_free(&md->memdesc);
++		kfree(md);
++		return ERR_PTR(ret);
++	}
+ 
+-	kgsl_mmu_map_global(device, &md->memdesc, padding);
++	list_add_tail(&md->node, &device->globals);
+ 	kgsl_trace_gpu_mem_total(device, md->memdesc.size);
+ 
+ 	return &md->memdesc;

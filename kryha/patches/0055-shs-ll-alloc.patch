@@ -1,0 +1,15 @@
+diff --git a/soc-repo/vendor/datarmnet/ext/shs/rmnet_shs_ll.c b/soc-repo/vendor/datarmnet/ext/shs/rmnet_shs_ll.c
+--- a/soc-repo/vendor/datarmnet/ext/shs/rmnet_shs_ll.c
++++ b/soc-repo/vendor/datarmnet/ext/shs/rmnet_shs_ll.c
+@@ -693,6 +693,11 @@
+ 		 * for memory (to workqueue) after the above initializations
+ 		 */
+ 		rmnet_shs_wq_create_new_flow(node_p);
++		if (!node_p->hstats) {
++			atomic_long_dec(&rmnet_shs_cfg.num_flows);
++			kfree(node_p);
++			break;
++		}
+ 		map_cpu = node_p->map_cpu;
+ 		cpu_node_tbl_p = &rmnet_shs_ll_cpu_node_tbl[map_cpu];
+ 		/* Set mux id */

@@ -1,0 +1,512 @@
+diff --git a/soc-repo/vendor/dataipa/drivers/platform/msm/include/uapi/linux/msm_ipa.h b/soc-repo/vendor/dataipa/drivers/platform/msm/include/uapi/linux/msm_ipa.h
+index b65bd9e..bb2aea2 100644
+--- a/soc-repo/vendor/dataipa/drivers/platform/msm/include/uapi/linux/msm_ipa.h
++++ b/soc-repo/vendor/dataipa/drivers/platform/msm/include/uapi/linux/msm_ipa.h
+@@ -201,8 +201,8 @@
+ /**
+  * MAX number of the FLT_RT stats counter supported from Apps.
+  */
+-#define IPA_MAX_FLT_RT_CNT_INDEX (32)
+-#define IPA_FLT_RT_HW_COUNTER (24)
++#define IPA_MAX_FLT_RT_CNT_INDEX (128)
++#define IPA_FLT_RT_HW_COUNTER (120)
+ #define IPA_FLT_RT_SW_COUNTER \
+ 	(IPA_MAX_FLT_RT_CNT_INDEX - IPA_FLT_RT_HW_COUNTER)
+ 
+diff --git a/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/ipa_i.h b/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/ipa_i.h
+index 1760021..dd3f409 100644
+--- a/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/ipa_i.h
++++ b/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/ipa_i.h
+@@ -96,8 +96,9 @@
+ #define IPA_HOLB_TMR_VAL_4_5 31
+ #define IPA_IMM_IP_PACKET_INIT_EX_CMD_NUM (IPA5_MAX_NUM_PIPES + 1)
+ 
+-#define IPA_Q6_FNR_START_IDX (64)
+-#define IPA_Q6_FNR_IDX_CNT (191)
++/* Cliffs FNR slots 0..127 belong to AP, 128..179 to Q6. */
++#define IPA_Q6_FNR_START_IDX (128)
++#define IPA_Q6_FNR_IDX_CNT (52)
+ #define IPA_Q6_FNR_END_IDX (IPA_Q6_FNR_START_IDX+IPA_Q6_FNR_IDX_CNT-1)
+ #define IPA_Q6_FNR_STATS_SIZE (IPA_Q6_FNR_IDX_CNT * 16)
+ #define IPA_MPM_MAX_RING_LEN 64
+@@ -3311,6 +3312,7 @@ int ipa3_disconn_qdss_pipes(void);
+ #else
+ #define IPA_DUMP_BUFF(base, phy_base, size)
+ #endif
++bool ipa3_is_cliffs_msm(void);
+ int ipa3_init_mem_partition(enum ipa_hw_type ipa_hw_type);
+ int ipa3_controller_static_bind(struct ipa3_controller *controller,
+ 		enum ipa_hw_type ipa_hw_type, u32 ipa_cfg_offset);
+diff --git a/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/ipa_utils.c b/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/ipa_utils.c
+index c81766f..4d18a2b 100644
+--- a/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/ipa_utils.c
++++ b/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/ipa_utils.c
+@@ -7,6 +7,7 @@
+ #include <net/ip.h>
+ #include <linux/genalloc.h>	/* gen_pool_alloc() */
+ #include <linux/io.h>
++#include <linux/of.h>
+ #include <linux/ratelimit.h>
+ #include <linux/interconnect.h>
+ #include <linux/msm_gsi.h>
+@@ -10499,6 +10500,12 @@ int ipa3_straddle_boundary(u32 start, u32 end, u32 boundary)
+ 		return 0;
+ }
+ 
++bool ipa3_is_cliffs_msm(void)
++{
++	return ipa3_ctx->platform_type == IPA_PLAT_TYPE_MSM &&
++		of_device_is_compatible(of_root, "qcom,cliffs");
++}
++
+ /**
+  * ipa3_init_mem_partition() - Assigns the static memory partition
+  * based on the IPA version
+@@ -10539,10 +10546,22 @@ int ipa3_init_mem_partition(enum ipa_hw_type type)
+ 			ipa3_ctx->ctrl->mem_partition = &ipa_5_2_mem_part;
+ 		break;
+ 	case IPA_HW_v5_5:
+-		if (ipa3_ctx->platform_type == IPA_PLAT_TYPE_XR)
++		/* Cliffs uses the 6.1 layout without changing the MSM endpoints. */
++		if (ipa3_ctx->platform_type == IPA_PLAT_TYPE_XR || ipa3_is_cliffs_msm())
+ 			ipa3_ctx->ctrl->mem_partition = &ipa_5_5_XR_mem_part;
+ 		else
+ 			ipa3_ctx->ctrl->mem_partition = &ipa_5_5_mem_part;
++
++		static_assert(IPA_MAX_FLT_RT_CNT_INDEX <= IPA_Q6_FNR_START_IDX);
++		if (IPA_Q6_FNR_START_IDX * 16 + IPA_Q6_FNR_STATS_SIZE >
++		    IPA_MEM_PART(stats_fnr_size))
++			return -EINVAL;
++
++		pr_info_once("F6B5 ipa=sram uc=%u fnr=%u size=%u start=%d count=%d pdn=%u end=%u\n",
++			     IPA_MEM_PART(uc_ofst), IPA_MEM_PART(stats_fnr_ofst),
++			     IPA_MEM_PART(stats_fnr_size), IPA_Q6_FNR_START_IDX,
++			     IPA_Q6_FNR_IDX_CNT, IPA_MEM_PART(pdn_config_size),
++			     IPA_MEM_PART(end_ofst));
+ 		break;
+ 	case IPA_HW_None:
+ 	case IPA_HW_v1_0:
+diff --git a/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/ipa.c b/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/ipa.c
+index ac0d3b5..8418228 100644
+--- a/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/ipa.c
++++ b/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/ipa.c
+@@ -5843,6 +5843,9 @@ static inline void ipa3_sram_set_canary(u32 *sram_mmio, int offset)
+  */
+ int _ipa_init_sram_v3(void)
+ {
++	/* Leave the first descriptor word to the Cliffs firmware as in 6.1. */
++	bool init_desc = IPA_MEM_PART(uc_descriptor_ram_size) &&
++		!(ipa3_ctx->ipa_hw_type == IPA_HW_v5_5 && ipa3_is_cliffs_msm());
+ 	u32 *ipa_sram_mmio;
+ 	unsigned long phys_addr;
+ 
+@@ -5892,7 +5895,7 @@ int _ipa_init_sram_v3(void)
+ 		IPA_MEM_PART(modem_hdr_proc_ctx_ofst) - 4);
+ 	ipa3_sram_set_canary(ipa_sram_mmio,
+ 		IPA_MEM_PART(modem_hdr_proc_ctx_ofst));
+-	if (IPA_MEM_PART(uc_descriptor_ram_size) > 0)
++	if (init_desc)
+ 		ipa_sram_mmio[IPA_MEM_PART(uc_descriptor_ram_ofst) / 4] = 0x00000000;
+ 
+ 	if (ipa_get_hw_type() >= IPA_HW_v4_5
+@@ -5957,10 +5960,8 @@ int _ipa_init_sram_v3(void)
+ 			IPA_MEM_PART(end_ofst));
+ 	}
+ 
+-	if (ipa_get_hw_type() >= IPA_HW_v5_5) {
+-		if (IPA_MEM_PART(uc_descriptor_ram_size) > 0)
+-			ipa_sram_mmio[IPA_MEM_PART(uc_descriptor_ram_ofst) / 4] = 0xABCDEF01;
+-	}
++	if (init_desc && ipa_get_hw_type() >= IPA_HW_v5_5)
++		ipa_sram_mmio[IPA_MEM_PART(uc_descriptor_ram_ofst) / 4] = 0xABCDEF01;
+ 
+ 	iounmap(ipa_sram_mmio);
+ 
+@@ -8752,7 +8753,7 @@ static int ipa3_post_init(const struct ipa3_plat_drv_res *resource_p,
+ 	if (ipa3_ctx->gsi_msi_addr)
+ 		ipa_gsi_map_unmap_gsi_msi_addr(true);
+ 
+-	if(!ipa_tlpd_stats_init())
++	if (ipa_tlpd_stats_init())
+ 		IPAERR_BOOTUP("Fail to init tlpd ipa lnx module");
+ 
+ 	ipa_ssr_driver_dump_init();
+@@ -9121,6 +9122,7 @@ static void ipa3_load_ipa_fw(struct work_struct *work)
+ 		pr_info("IPA FW is already loaded\n");
+ 		/*uC is already loaded. Marking this as after SSR boot to avoid loading uc again*/
+ 		ipa3_ctx->uc_ctx.uc_loaded = true;
++		pr_info_once("F6B5 ipa=uc_loaded event=3 loaded=1\n");
+ 	}
+ 
+ 	IPA_ACTIVE_CLIENTS_DEC_SIMPLE();
+diff --git a/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/ipa_uc.c b/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/ipa_uc.c
+index 342f1ab..aff85b2 100644
+--- a/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/ipa_uc.c
++++ b/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/ipa_uc.c
+@@ -849,6 +849,9 @@ static void ipa3_uc_response_hdlr(enum ipa_irq_type interrupt,
+ 
+ 	WARN_ON(private_data != ipa3_ctx);
+ 	IPA_ACTIVE_CLIENTS_INC_SIMPLE();
++	pr_info_once("F6B5 ipa=uc op=%u loaded=%d\n",
++		     ipa3_ctx->uc_ctx.uc_sram_mmio->responseOp,
++		     ipa3_ctx->uc_ctx.uc_loaded);
+ 	IPADBG("uC rsp opcode=%u\n",
+ 			ipa3_ctx->uc_ctx.uc_sram_mmio->responseOp);
+ 
+@@ -888,6 +891,7 @@ static void ipa3_uc_response_hdlr(enum ipa_irq_type interrupt,
+ 		mutex_lock(&uc_loaded_nb_lock);
+ 
+ 		ipa3_ctx->uc_ctx.uc_loaded = true;
++		pr_info_once("F6B5 ipa=uc_loaded event=1 loaded=1\n");
+ 
+ 		if (ipa3_ctx->uc_ctx.ipa_use_uc_holb_monitor)
+ 			queue_work(ipa_uc_holb_wq, &ipa3_holb_enabled_work);
+@@ -1215,6 +1219,7 @@ void ipa3_uc_load_notify(void)
+ 
+ 	IPA_ACTIVE_CLIENTS_INC_SIMPLE();
+ 	ipa3_ctx->uc_ctx.uc_loaded = true;
++	pr_info_once("F6B5 ipa=uc_loaded event=2 loaded=1\n");
+ 	IPADBG("IPA uC loaded\n");
+ 
+ 	ipa3_proxy_clk_unvote();
+@@ -1743,8 +1748,12 @@ int ipa3_uc_quota_monitor(uint64_t quota)
+ 	int ind, res = 0;
+ 	struct ipa_mem_buffer cmd;
+ 	struct IpaQuotaMonitoring_t *quota_info;
++	struct ipacm_fnr_info fnr;
+ 
+-	if (!ipa3_ctx->fnr_info.valid) {
++	/* Check the last counter too, before passing raw offsets to the uC. */
++	if (!ipa_get_fnr_info(&fnr) || !fnr.hw_counter_offset || !fnr.sw_counter_offset ||
++	    fnr.hw_counter_offset + DL_ALL > IPA_MAX_FLT_RT_CNT_INDEX ||
++	    fnr.sw_counter_offset + UL_WLAN_TX > IPA_MAX_FLT_RT_CNT_INDEX) {
+ 		IPAERR("fnr_info not valid!\n");
+ 		return -EINVAL;
+ 	}
+@@ -1759,22 +1768,22 @@ int ipa3_uc_quota_monitor(uint64_t quota)
+ 	quota_info->protocol = IPA_HW_PROTOCOL_WDI3;
+ 	quota_info->params.WdiQM.Quota = quota;
+ 	quota_info->params.WdiQM.info.Num = 4;
+-	ind = ipa3_ctx->fnr_info.hw_counter_offset +
++	ind = fnr.hw_counter_offset +
+ 		UL_HW - 1;
+ 	quota_info->params.WdiQM.info.Offset[0] =
+ 		IPA_MEM_PART(stats_fnr_ofst) +
+ 		sizeof(struct ipa_flt_rt_stats) * ind + 8;
+-	ind = ipa3_ctx->fnr_info.hw_counter_offset +
++	ind = fnr.hw_counter_offset +
+ 		DL_ALL - 1;
+ 	quota_info->params.WdiQM.info.Offset[1] =
+ 		IPA_MEM_PART(stats_fnr_ofst) +
+ 		sizeof(struct ipa_flt_rt_stats) * ind + 8;
+-	ind = ipa3_ctx->fnr_info.sw_counter_offset +
++	ind = fnr.sw_counter_offset +
+ 		UL_HW_CACHE - 1;
+ 	quota_info->params.WdiQM.info.Offset[2] =
+ 		IPA_MEM_PART(stats_fnr_ofst) +
+ 		sizeof(struct ipa_flt_rt_stats) * ind + 8;
+-	ind = ipa3_ctx->fnr_info.sw_counter_offset +
++	ind = fnr.sw_counter_offset +
+ 		UL_WLAN_TX - 1;
+ 	quota_info->params.WdiQM.info.Offset[3] =
+ 		IPA_MEM_PART(stats_fnr_ofst) +
+@@ -1813,11 +1822,15 @@ int ipa_uc_bw_monitor(struct ipa_wdi_bw_info *info)
+ 	int i, ind, res = 0;
+ 	struct ipa_mem_buffer cmd;
+ 	struct IpaBwMonitoring_t *bw_info;
++	struct ipacm_fnr_info fnr;
+ 
+ 	if (!info)
+ 		return -EINVAL;
+ 
+-	if (!ipa3_ctx->fnr_info.valid) {
++	/* Check the last counter too, before passing raw offsets to the uC. */
++	if (!ipa_get_fnr_info(&fnr) || !fnr.hw_counter_offset || !fnr.sw_counter_offset ||
++	    fnr.hw_counter_offset + UL_ALL > IPA_MAX_FLT_RT_CNT_INDEX ||
++	    fnr.sw_counter_offset + DL_WLAN_TX > IPA_MAX_FLT_RT_CNT_INDEX) {
+ 		IPAERR("fnr_info not valid!\n");
+ 		return -EINVAL;
+ 	}
+@@ -1847,42 +1860,42 @@ int ipa_uc_bw_monitor(struct ipa_wdi_bw_info *info)
+ 	}
+ 
+ 	bw_info->params.WdiBw.info.Num = 8;
+-	ind = ipa3_ctx->fnr_info.hw_counter_offset +
++	ind = fnr.hw_counter_offset +
+ 		UL_HW - 1;
+ 	bw_info->params.WdiBw.info.Offset[0] =
+ 		IPA_MEM_PART(stats_fnr_ofst) +
+ 			sizeof(struct ipa_flt_rt_stats) * ind + 8;
+-	ind = ipa3_ctx->fnr_info.hw_counter_offset +
++	ind = fnr.hw_counter_offset +
+ 		DL_HW - 1;
+ 	bw_info->params.WdiBw.info.Offset[1] =
+ 		IPA_MEM_PART(stats_fnr_ofst) +
+ 			sizeof(struct ipa_flt_rt_stats) * ind + 8;
+-	ind = ipa3_ctx->fnr_info.hw_counter_offset +
++	ind = fnr.hw_counter_offset +
+ 		DL_ALL - 1;
+ 	bw_info->params.WdiBw.info.Offset[2] =
+ 		IPA_MEM_PART(stats_fnr_ofst) +
+ 			sizeof(struct ipa_flt_rt_stats) * ind + 8;
+-	ind = ipa3_ctx->fnr_info.hw_counter_offset +
++	ind = fnr.hw_counter_offset +
+ 		UL_ALL - 1;
+ 	bw_info->params.WdiBw.info.Offset[3] =
+ 		IPA_MEM_PART(stats_fnr_ofst) +
+ 			sizeof(struct ipa_flt_rt_stats) * ind + 8;
+-	ind = ipa3_ctx->fnr_info.sw_counter_offset +
++	ind = fnr.sw_counter_offset +
+ 		UL_HW_CACHE - 1;
+ 	bw_info->params.WdiBw.info.Offset[4] =
+ 		IPA_MEM_PART(stats_fnr_ofst) +
+ 			sizeof(struct ipa_flt_rt_stats) * ind + 8;
+-	ind = ipa3_ctx->fnr_info.sw_counter_offset +
++	ind = fnr.sw_counter_offset +
+ 		DL_HW_CACHE - 1;
+ 	bw_info->params.WdiBw.info.Offset[5] =
+ 		IPA_MEM_PART(stats_fnr_ofst) +
+ 			sizeof(struct ipa_flt_rt_stats) * ind + 8;
+-	ind = ipa3_ctx->fnr_info.sw_counter_offset +
++	ind = fnr.sw_counter_offset +
+ 		UL_WLAN_TX - 1;
+ 	bw_info->params.WdiBw.info.Offset[6] =
+ 		IPA_MEM_PART(stats_fnr_ofst) +
+ 			sizeof(struct ipa_flt_rt_stats) * ind + 8;
+-	ind = ipa3_ctx->fnr_info.sw_counter_offset +
++	ind = fnr.sw_counter_offset +
+ 		DL_WLAN_TX - 1;
+ 	bw_info->params.WdiBw.info.Offset[7] =
+ 		IPA_MEM_PART(stats_fnr_ofst) +
+diff --git a/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/ipa_qmi_service.c b/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/ipa_qmi_service.c
+index 9d354bf..9c4c2d5 100644
+--- a/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/ipa_qmi_service.c
++++ b/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/ipa_qmi_service.c
+@@ -140,6 +140,7 @@ static void ipa3_handle_indication_req(struct qmi_handle *qmi_handle,
+ 			QMI_IPA_MASTER_DRIVER_INIT_COMPLETE_IND_MAX_MSG_LEN_V01,
+ 			ipa3_master_driver_init_complt_ind_msg_data_v01_ei,
+ 			&ind);
++		pr_info_once("F6B5 ipa=qmi_ind event=1 rc=%d\n", rc);
+ 
+ 		if (rc < 0) {
+ 			IPAWANERR("send indication failed\n");
+@@ -777,12 +778,16 @@ static int ipa3_qmi_init_modem_send_sync_msg(void)
+ 
+ 	pr_info("Sending QMI_IPA_INIT_MODEM_DRIVER_REQ_V01\n");
+ 	if (unlikely(!ipa_q6_clnt))
+-		return -ETIMEDOUT;
+-	rc = ipa3_qmi_send_req_wait(ipa_q6_clnt,
+-		&req_desc, &req,
+-		&resp_desc, &resp,
+-		QMI_SEND_REQ_TIMEOUT_MS);
+-
++		rc = -ETIMEDOUT;
++	else
++		rc = ipa3_qmi_send_req_wait(ipa_q6_clnt,
++			&req_desc, &req,
++			&resp_desc, &resp,
++			QMI_SEND_REQ_TIMEOUT_MS);
++
++	pr_info_once("F6B5 ipa=qmi_init rc=%d result=%d error=%d\n", rc,
++		     rc < 0 ? -1 : (int)resp.resp.result,
++		     rc < 0 ? -1 : (int)resp.resp.error);
+ 	if (rc < 0) {
+ 		IPAWANERR("QMI send Req %d failed, rc= %d\n",
+ 			QMI_IPA_INIT_MODEM_DRIVER_REQ_V01,
+@@ -2155,6 +2160,7 @@ static void ipa3_q6_clnt_svc_arrive(struct work_struct *work)
+ 			QMI_IPA_MASTER_DRIVER_INIT_COMPLETE_IND_MAX_MSG_LEN_V01,
+ 			ipa3_master_driver_init_complt_ind_msg_data_v01_ei,
+ 			&ind);
++		pr_info_once("F6B5 ipa=qmi_ind event=2 rc=%d\n", rc);
+ 
+ 		IPAWANDBG("ipa_qmi_service_client good\n");
+ 	} else {
+@@ -3086,17 +3092,21 @@ int ipa3_qmi_send_mhi_cleanup_request(struct ipa_mhi_cleanup_req_msg_v01 *req)
+ int ipa3_qmi_send_endp_desc_indication(
+ 	struct ipa_endp_desc_indication_msg_v01 *req)
+ {
++	int rc;
++
+ 	IPAWANDBG("Sending QMI_IPA_ENDP_DESC_INDICATION_V01\n");
+ 
+ 	if (unlikely(!ipa3_svc_handle))
+ 		return -ETIMEDOUT;
+ 
+-	return qmi_send_indication(ipa3_svc_handle,
++	rc = qmi_send_indication(ipa3_svc_handle,
+ 		&ipa3_qmi_ctx->client_sq,
+ 		QMI_IPA_ENDP_DESC_INDICATION_V01,
+ 		IPA_ENDP_DESC_INDICATION_MSG_V01_MAX_MSG_LEN,
+ 		ipa_endp_desc_indication_msg_v01_ei,
+ 		req);
++	pr_info_once("F6B5 ipa=qmi_ind event=3 rc=%d\n", rc);
++	return rc;
+ }
+ 
+ void ipa3_qmi_init(void)
+diff --git a/soc-repo/vendor/datarmnet/core/dfc_qmap.c b/soc-repo/vendor/datarmnet/core/dfc_qmap.c
+index 0c2ff86..90e141f 100644
+--- a/soc-repo/vendor/datarmnet/core/dfc_qmap.c
++++ b/soc-repo/vendor/datarmnet/core/dfc_qmap.c
+@@ -502,13 +502,13 @@ int dfc_qmap_client_init(void *port, int index, struct svc_info *psvc,
+ 			 struct qmi_info *qmi)
+ {
+ 	struct dfc_qmi_data *data;
++	int rc;
+ 
+ 	if (!port || !qmi)
+ 		return -EINVAL;
+ 
+-	/* Prevent double init */
+-	data = rcu_dereference(qmap_dfc_data);
+-	if (data)
++	/* Setup and teardown are serialized by RTNL. */
++	if (rcu_access_pointer(qmap_dfc_data) || qmi->dfc_clients[index])
+ 		return -EINVAL;
+ 
+ 	data = kzalloc(sizeof(struct dfc_qmi_data), GFP_KERNEL);
+@@ -522,7 +522,16 @@ int dfc_qmap_client_init(void *port, int index, struct svc_info *psvc,
+ 	qmi->dfc_clients[index] = (void *)data;
+ 	rcu_assign_pointer(qmap_dfc_data, data);
+ 
+-	rmnet_qmap_init(port);
++	rc = rmnet_qmap_init(port);
++	if (rc < 0) {
++		/* No CTL handle was acquired. Undo only this publication. */
++		WRITE_ONCE(data->restart_state, 1);
++		qmi->dfc_clients[index] = NULL;
++		RCU_INIT_POINTER(qmap_dfc_data, NULL);
++		synchronize_rcu();
++		kfree(data);
++		return rc;
++	}
+ 
+ 	trace_dfc_client_state_up(data->index, data->svc.instance,
+ 				  data->svc.ep_type, data->svc.iface_id);
+diff --git a/soc-repo/vendor/datarmnet/core/rmnet_qmap.c b/soc-repo/vendor/datarmnet/core/rmnet_qmap.c
+index d9c8beb..409e279 100644
+--- a/soc-repo/vendor/datarmnet/core/rmnet_qmap.c
++++ b/soc-repo/vendor/datarmnet/core/rmnet_qmap.c
+@@ -148,7 +148,7 @@ int rmnet_qmap_init(void *port)
+ 	rmnet_ctl = rmnet_ctl_if();
+ 	if (!rmnet_ctl) {
+ 		pr_err("rmnet_ctl module not loaded\n");
+-		return -EFAULT;
++		goto fail;
+ 	}
+ 
+ 	if (rmnet_ctl->reg)
+@@ -156,10 +156,15 @@ int rmnet_qmap_init(void *port)
+ 
+ 	if (!rmnet_ctl_handle) {
+ 		pr_err("Failed to register with rmnet ctl\n");
+-		return -EFAULT;
++		goto fail;
+ 	}
+ 
+ 	return 0;
++
++fail:
++	real_data_dev = NULL;
++	rmnet_port = NULL;
++	return -EFAULT;
+ }
+ 
+ void rmnet_qmap_exit(void)
+diff --git a/soc-repo/vendor/datarmnet/core/qmi_rmnet.c b/soc-repo/vendor/datarmnet/core/qmi_rmnet.c
+index b77f231..cdc5d0c 100644
+--- a/soc-repo/vendor/datarmnet/core/qmi_rmnet.c
++++ b/soc-repo/vendor/datarmnet/core/qmi_rmnet.c
+@@ -661,7 +661,8 @@ static inline void qmi_rmnet_query_flows(struct qmi_info *qmi)
+ #endif
+ 
+ static int
+-qmi_rmnet_setup_client(void *port, struct qmi_info *qmi, struct tcmsg *tcm)
++qmi_rmnet_setup_client(void *port, struct qmi_info *qmi, struct tcmsg *tcm,
++		       int *qmap_rc)
+ {
+ 	int idx, err = 0;
+ 	struct svc_info svc;
+@@ -676,28 +677,39 @@ qmi_rmnet_setup_client(void *port, struct qmi_info *qmi, struct tcmsg *tcm)
+ 
+ 	if (!qmi) {
+ 		qmi = kzalloc(sizeof(struct qmi_info), GFP_ATOMIC);
+-		if (!qmi)
++		if (!qmi) {
++			if (dfc_qmap && DFC_SUPPORTED_MODE(dfc_mode))
++				*qmap_rc = -ENOMEM;
+ 			return -ENOMEM;
++		}
+ 
+ 		rmnet_init_qmi_pt(port, qmi);
+ 	}
+ 
+-	qmi->flag = tcm->tcm_ifindex;
+-	qmi->ps_enabled = true;
+-	qmi->ps_ext = FLAG_TO_PS_EXT(qmi->flag);
+ 	svc.instance = tcm->tcm_handle;
+ 	svc.ep_type = tcm->tcm_info;
+ 	svc.iface_id = tcm->tcm_parent;
+ 
+ 	if (DFC_SUPPORTED_MODE(dfc_mode) &&
+ 	    !qmi->dfc_clients[idx] && !qmi->dfc_pending[idx]) {
+-		if (dfc_qmap)
+-			err = dfc_qmap_client_init(port, idx, &svc, qmi);
+-		else
++		if (dfc_qmap) {
++			int old_ext = qmi->ps_ext;
++
++			qmi->ps_ext = FLAG_TO_PS_EXT(tcm->tcm_ifindex);
++			*qmap_rc = dfc_qmap_client_init(port, idx, &svc, qmi);
++			if (*qmap_rc < 0) {
++				qmi->ps_ext = old_ext;
++				return *qmap_rc;
++			}
++		} else {
+ 			err = dfc_qmi_client_init(port, idx, &svc, qmi);
++		}
+ 		qmi->dfc_client_exiting[idx] = false;
+ 	}
+ 
++	qmi->flag = tcm->tcm_ifindex;
++	qmi->ps_enabled = true;
++	qmi->ps_ext = FLAG_TO_PS_EXT(qmi->flag);
+ 	if ((tcm->tcm_ifindex & FLAG_POWERSAVE_MASK) &&
+ 	    (idx == 0) && !qmi->wda_client && !qmi->wda_pending) {
+ 		err = wda_qmi_client_init(port, &svc, qmi);
+@@ -786,7 +798,9 @@ int qmi_rmnet_change_link(struct net_device *dev, void *port, void *tcm_pt,
+ 
+ 		qmi_rmnet_del_flow(dev, tcm, qmi);
+ 		break;
+-	case NLMSG_CLIENT_SETUP:
++	case NLMSG_CLIENT_SETUP: {
++		int old_mode = dfc_mode, old_qmap = dfc_qmap, old_ext = dfc_ps_ext;
++
+ 		dfc_mode = FLAG_TO_MODE(tcm->tcm_ifindex);
+ 		dfc_qmap = FLAG_TO_QMAP(tcm->tcm_ifindex);
+ 		dfc_ps_ext = FLAG_TO_PS_EXT(tcm->tcm_ifindex);
+@@ -795,7 +809,15 @@ int qmi_rmnet_change_link(struct net_device *dev, void *port, void *tcm_pt,
+ 		    !(tcm->tcm_ifindex & FLAG_POWERSAVE_MASK))
+ 			return rc;
+ 
+-		if (qmi_rmnet_setup_client(port, qmi, tcm) < 0) {
++		if (qmi_rmnet_setup_client(port, qmi, tcm, &rc) < 0) {
++			if (rc < 0) {
++				/* Preserve the mode and ownership of existing clients. */
++				dfc_mode = old_mode;
++				dfc_qmap = old_qmap;
++				dfc_ps_ext = old_ext;
++				if (qmi)
++					return rc;
++			}
+ 			/* retrieve qmi again as it could have been changed */
+ 			qmi = (struct qmi_info *)rmnet_get_qmi_pt(port);
+ 			if (qmi &&
+@@ -823,6 +845,7 @@ int qmi_rmnet_change_link(struct net_device *dev, void *port, void *tcm_pt,
+ 		}
+ 
+ 		break;
++	}
+ 	case NLMSG_CLIENT_DELETE:
+ 		if (!qmi)
+ 			return rc;

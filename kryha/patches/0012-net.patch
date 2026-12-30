@@ -1,0 +1,239 @@
+Subject: [PATCH] peridot: trace QCE, IPA and ICNSS2 startup milestones once
+
+diff --git a/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/ipa.c b/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/ipa.c
+--- a/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/ipa.c
++++ b/soc-repo/vendor/dataipa/drivers/platform/msm/ipa/ipa_v3/ipa.c
+@@ -256,6 +256,7 @@
+  */
+ void ipa_assert(void)
+ {
++	printk_once(KERN_ERR "F6B3 ipa=assert\n");
+ 	pr_err("IPA: unrecoverable error has occurred, asserting\n");
+ 	BUG();
+ }
+@@ -9061,10 +9062,12 @@
+ 
+ 	IPADBG_BOOTUP("Entry\n");
+ 
++	printk_once(KERN_INFO "F6B3 ipa=fw-worker\n");
+ 	IPA_ACTIVE_CLIENTS_INC_SIMPLE();
+ 
+ 	result = ipa3_attach_to_smmu();
+ 	if (result) {
++		printk_once(KERN_ERR "F6B3 ipa=attach-failed rc=%d\n", result);
+ 		IPAERR_BOOTUP("IPA attach to smmu failed %d\n", result);
+ 		IPA_ACTIVE_CLIENTS_DEC_SIMPLE();
+ 		queue_delayed_work(ipa3_ctx->transport_power_mgmt_wq,
+@@ -9101,6 +9104,7 @@
+ 		}
+ 
+ 		if (result) {
++			printk_once(KERN_ERR "F6B3 ipa=fw-failed rc=%d\n", result);
+ 			ipa3_ctx->ipa_pil_load++;
+ 			IPA_ACTIVE_CLIENTS_DEC_SIMPLE();
+ 			IPADBG("IPA firmware loading deferred to a work queue\n");
+@@ -9121,8 +9125,10 @@
+ 
+ 	IPA_ACTIVE_CLIENTS_DEC_SIMPLE();
+ 
++	printk_once(KERN_INFO "F6B3 ipa=fw-ready\n");
+ 	result = ipa3_post_init(&ipa3_res, ipa3_ctx->cdev.dev);
+ 	if (result) {
++		printk_once(KERN_ERR "F6B3 ipa=post-failed rc=%d\n", result);
+ 		IPAERR_BOOTUP("IPA post init failed %d\n", result);
+ 		return;
+ 	}
+@@ -9304,6 +9310,7 @@
+ 	if (ipa_is_ready())
+ 		return count;
+ 
++	printk_once(KERN_INFO "F6B3 ipa=fwfile-ready\n");
+ 	ipa_fw_load_sm_handle_event(IPA_FW_LOAD_EVNT_FWFILE_READY);
+ 
+ 	return count;
+@@ -12470,6 +12477,7 @@
+ 		if (cnt == IPA_SMMU_CB_MAX ||
+ 			ipa3_ctx->num_smmu_cb_probed ==
+ 			ipa3_ctx->max_num_smmu_cb) {
++			printk_once(KERN_INFO "F6B3 ipa=cb-ready count=%d\n", cnt);
+ 			IPADBG_BOOTUP("All %d CBs probed\n", IPA_SMMU_CB_MAX);
+ 
+ 			if (ipa3_ctx->use_xbl_boot) {
+@@ -12664,6 +12672,7 @@
+ 	    "qcom,smp2p-map-ipa-1-in"))
+ 		return ipa3_smp2p_probe(dev);
+ 
++	printk_once(KERN_INFO "F6B3 ipa=main-probe\n");
+ 	result = get_ipa_dts_configuration(pdev_p, &ipa3_res);
+ 	if (result) {
+ 		IPAERR_BOOTUP("IPA dts parsing failed\n");
+@@ -12726,6 +12735,7 @@
+ 	/* Proceed to real initialization */
+ 	result = ipa3_pre_init(&ipa3_res, pdev_p);
+ 	if (result) {
++		printk_once(KERN_ERR "F6B3 ipa=pre-init-failed rc=%d\n", result);
+ 		IPAERR_BOOTUP("ipa3_init failed\n");
+ 		return result;
+ 	}
+@@ -12741,6 +12751,7 @@
+ 	if (result && result != -EPROBE_DEFER)
+ 		IPAERR_BOOTUP("ipa: ipa_plat_drv_probe failed\n");
+ 
++	printk_once(KERN_INFO "F6B3 ipa=main-ok\n");
+ 	return result;
+ }
+ 
+diff --git a/soc-repo/vendor/wlan/platform/icnss2/main.c b/soc-repo/vendor/wlan/platform/icnss2/main.c
+--- a/soc-repo/vendor/wlan/platform/icnss2/main.c
++++ b/soc-repo/vendor/wlan/platform/icnss2/main.c
+@@ -2143,6 +2143,7 @@
+ 	}
+ 
+ 	if (test_bit(ICNSS_COLD_BOOT_CAL, &priv->state)) {
++		printk_once(KERN_INFO "F6B3 icnss2=cal-arm ms=%d\n", ICNSS_CAL_TIMEOUT);
+ 		mod_timer(&priv->recovery_timer,
+ 			  jiffies + msecs_to_jiffies(ICNSS_CAL_TIMEOUT));
+ 		ret = wlfw_wlan_mode_send_sync_msg(priv,
+@@ -5544,15 +5545,20 @@
+ 
+ 	priv->rproc = rproc_get_by_phandle(rproc_phandle);
+ 	if (IS_ERR_OR_NULL(priv->rproc)) {
++		printk_once(KERN_ERR "F6B3 icnss2=wpss-missing\n");
+ 		icnss_pr_err("rproc not found");
+ 		return;
+ 	}
+ 
++	printk_once(KERN_INFO "F6B3 icnss2=wpss-enter\n");
+ 	ret = rproc_boot(priv->rproc);
+ 	if (ret) {
++		printk_once(KERN_ERR "F6B3 icnss2=wpss-failed rc=%d\n", ret);
+ 		icnss_pr_err("Failed to boot wpss rproc, ret: %d", ret);
+ 		rproc_put(priv->rproc);
+ 	}
++	if (!ret)
++		printk_once(KERN_INFO "F6B3 icnss2=wpss-ok\n");
+ }
+ 
+ static ssize_t wpss_boot_store(struct device *dev,
+@@ -6715,6 +6721,7 @@
+ 	const struct platform_device_id *device_id;
+ 	static bool prealloc_initialized;
+ 
++	printk_once(KERN_INFO "F6B3 icnss2=probe-enter\n");
+ 	of_id = of_match_device(icnss_dt_match, &pdev->dev);
+ 	if (!of_id || !of_id->data) {
+ 		icnss_pr_err("Failed to find of match device!\n");
+@@ -6786,6 +6793,7 @@
+ 	if (ret)
+ 		goto unreg_bus_scale;
+ 
++	printk_once(KERN_INFO "F6B3 icnss2=smmu-ok\n");
+ 	spin_lock_init(&priv->event_lock);
+ 	spin_lock_init(&priv->on_off_lock);
+ 	spin_lock_init(&priv->soc_wake_msg_lock);
+@@ -6885,6 +6893,7 @@
+ 	icnss_register_ims_service(priv);
+ 	INIT_LIST_HEAD(&priv->icnss_tcdev_list);
+ 
++	printk_once(KERN_INFO "F6B3 icnss2=probe-ok\n");
+ 	icnss_pr_info("Platform driver probed successfully\n");
+ 
+ 	return 0;
+@@ -6900,6 +6909,7 @@
+ out_free_resources:
+ 	icnss_put_resources(priv);
+ out_reset_drvdata:
++	printk_once(KERN_ERR "F6B3 icnss2=probe-failed rc=%d\n", ret);
+ 	dev_set_drvdata(dev, NULL);
+ 	return ret;
+ }
+@@ -7029,6 +7039,7 @@
+ 	if (priv->is_slate_rfa && !test_bit(ICNSS_SLATE_UP, &priv->state))
+ 		return;
+ 
++	printk_once(KERN_ERR "F6B3 icnss2=fw-timeout\n");
+ 	icnss_pr_err("Timeout waiting for FW Ready 0x%lx\n", priv->state);
+ 	ICNSS_ASSERT(0);
+ }
+diff --git a/soc-repo/vendor/qti-compat/crypto-qti/qce50.c b/soc-repo/vendor/qti-compat/crypto-qti/qce50.c
+--- a/soc-repo/vendor/qti-compat/crypto-qti/qce50.c
++++ b/soc-repo/vendor/qti-compat/crypto-qti/qce50.c
+@@ -632,6 +632,8 @@
+ 	maj_rev = (rev & CRYPTO_CORE_MAJOR_REV_MASK) >> CRYPTO_CORE_MAJOR_REV;
+ 	min_rev = (rev & CRYPTO_CORE_MINOR_REV_MASK) >> CRYPTO_CORE_MINOR_REV;
+ 	step_rev = (rev & CRYPTO_CORE_STEP_REV_MASK) >> CRYPTO_CORE_STEP_REV;
++	printk_once(KERN_INFO "F6B3 qce=hw rev=%u.%u.%u no_clk_gating=%u\n",
++		    maj_rev, min_rev, step_rev, (unsigned int)pce_dev->no_clock_gating);
+ 	if (maj_rev < CRYPTO_CORE_MAJOR_VER_NUM) {
+ 		pr_err("Unsupported QTI crypto device at 0x%x, rev %d.%d.%d\n",
+ 			pce_dev->phy_iobase, maj_rev, min_rev, step_rev);
+@@ -6486,6 +6488,7 @@
+ 	pce_dev->dev_no = pcedev_no;
+ 	pcedev_no++;
+ 	pce_dev->owner = QCE_OWNER_NONE;
++	printk_once(KERN_INFO "F6B3 qce=gate-enter\n");
+ 	qce_enable_clock_gating(pce_dev);
+ 	mutex_unlock(&qce_iomap_mutex);
+ 	return pce_dev;
+diff --git a/soc-repo/vendor/qti-compat/crypto-qti/qcedev.c b/soc-repo/vendor/qti-compat/crypto-qti/qcedev.c
+--- a/soc-repo/vendor/qti-compat/crypto-qti/qcedev.c
++++ b/soc-repo/vendor/qti-compat/crypto-qti/qcedev.c
+@@ -2709,6 +2709,7 @@
+ 	struct qcedev_control *podev;
+ 	struct msm_ce_hw_support *platform_support;
+ 
++	printk_once(KERN_INFO "F6B3 qce=probe-enter\n");
+ 	podev = &qce_dev[0];
+ 
+ 	rc = alloc_chrdev_region(&qcedev_device_no, 0, 1, QCEDEV_DEV);
+@@ -2789,11 +2790,14 @@
+ 		goto exit_unregister_bus_scale;
+ 	}
+ 
++	printk_once(KERN_INFO "F6B3 qce=open-enter\n");
+ 	handle = qce_open(pdev, &rc);
+ 	if (handle == NULL) {
++		printk_once(KERN_ERR "F6B3 qce=open-null rc=%d\n", rc);
+ 		rc = -ENODEV;
+ 		goto exit_scale_busbandwidth;
+ 	}
++	printk_once(KERN_INFO "F6B3 qce=open-ok rc=%d\n", rc);
+ 	podev->qce = handle;
+ 
+ 	rc = qce_set_irqs(podev->qce, false);
+@@ -2844,6 +2848,7 @@
+ 		goto exit_mem_new_client;
+ 	}
+ 
++	printk_once(KERN_INFO "F6B3 qce=probe-ok\n");
+ 	return 0;
+ 
+ exit_mem_new_client:
+@@ -2875,6 +2880,7 @@
+ 	platform_set_drvdata(pdev, NULL);
+ 	podev->pdev = NULL;
+ 
++	printk_once(KERN_ERR "F6B3 qce=probe-failed rc=%d\n", rc);
+ 	return rc;
+ }
+ 
+diff --git a/soc-repo/vendor/qti-compat/crypto-qti/qcedev_smmu.c b/soc-repo/vendor/qti-compat/crypto-qti/qcedev_smmu.c
+--- a/soc-repo/vendor/qti-compat/crypto-qti/qcedev_smmu.c
++++ b/soc-repo/vendor/qti-compat/crypto-qti/qcedev_smmu.c
+@@ -73,10 +73,16 @@
+ 
+ 	rc = qcedev_setup_context_bank(cb, &pdev->dev);
+ 	if (rc) {
++		printk_once(KERN_ERR "F6B3 qce=cb-failed secure=%d rc=%d\n",
++			    !!cb->is_secure, rc);
+ 		pr_err("%s err: cannot setup context bank %d\n", __func__, rc);
+ 		goto err_setup_cb;
+ 	}
+ 
++	if (cb->is_secure)
++		printk_once(KERN_INFO "F6B3 qce=cb-ok secure=1\n");
++	else
++		printk_once(KERN_INFO "F6B3 qce=cb-ok secure=0\n");
+ 	return 0;
+ 
+ err_setup_cb:

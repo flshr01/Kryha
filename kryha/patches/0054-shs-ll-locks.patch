@@ -1,0 +1,54 @@
+diff --git a/soc-repo/vendor/datarmnet/ext/shs/rmnet_shs_ll.c b/soc-repo/vendor/datarmnet/ext/shs/rmnet_shs_ll.c
+--- a/soc-repo/vendor/datarmnet/ext/shs/rmnet_shs_ll.c
++++ b/soc-repo/vendor/datarmnet/ext/shs/rmnet_shs_ll.c
+@@ -711,7 +711,6 @@
+ 		break;
+ 
+ 	} while (0);
+-	spin_unlock_bh(&rmnet_shs_ll_ht_splock);
+ 
+ 	if (is_match_found) {
+         /* Put on same core if backlog is super low until  it isnt then
+@@ -767,6 +766,7 @@
+ 		node_p->num_skb_bytes += skb->len;
+ 	}
+ 
++	spin_unlock_bh(&rmnet_shs_ll_ht_splock);
+ 	rmnet_shs_deliver_skb(skb);
+ 	return 0;
+ }
+diff --git a/soc-repo/vendor/datarmnet/ext/shs/rmnet_shs_main.c b/soc-repo/vendor/datarmnet/ext/shs/rmnet_shs_main.c
+--- a/soc-repo/vendor/datarmnet/ext/shs/rmnet_shs_main.c
++++ b/soc-repo/vendor/datarmnet/ext/shs/rmnet_shs_main.c
+@@ -1908,7 +1908,6 @@
+ 				}
+ 
+ 				if (node_p->low_latency == RMNET_SHS_LOW_LATENCY_MATCH) {
+-					spin_unlock_bh(&rmnet_shs_ht_splock);
+ 					/* Does not take coalescing so inaccurate but LL cares about speed */
+ 					if (skb_shinfo(skb)->gso_segs) {
+ 						node_p->num_skb += skb_shinfo(skb)->gso_segs;
+@@ -1919,6 +1918,7 @@
+ 					node_p->num_coal_skb += 1;
+ 					node_p->hw_coal_bytes += RMNET_SKB_CB(skb)->coal_bytes;
+ 					node_p->hw_coal_bufsize += RMNET_SKB_CB(skb)->coal_bufsize;
++					spin_unlock_bh(&rmnet_shs_ht_splock);
+ 					rmnet_shs_ll_handler(skb, clnt_cfg);
+ 					return 0;
+ 				}
+@@ -2074,7 +2074,6 @@
+ 		 */
+ 		if (rmnet_shs_is_filter_match(skb)) {
+ 			node_p->low_latency = RMNET_SHS_LOW_LATENCY_MATCH;
+-			spin_unlock_bh(&rmnet_shs_ht_splock);
+ 			if (skb_shinfo(skb)->gso_segs) {
+ 				node_p->num_skb += skb_shinfo(skb)->gso_segs;
+ 			} else {
+@@ -2084,6 +2083,7 @@
+ 			node_p->num_coal_skb += 1;
+ 			node_p->hw_coal_bytes += RMNET_SKB_CB(skb)->coal_bytes;
+ 			node_p->hw_coal_bufsize += RMNET_SKB_CB(skb)->coal_bufsize;
++			spin_unlock_bh(&rmnet_shs_ht_splock);
+ 			rmnet_shs_ll_handler(skb, clnt_cfg);
+ 			return 0;
+ 		}

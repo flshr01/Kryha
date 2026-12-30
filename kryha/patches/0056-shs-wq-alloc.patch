@@ -1,0 +1,14 @@
+diff --git a/soc-repo/vendor/datarmnet/ext/shs/rmnet_shs_wq.c b/soc-repo/vendor/datarmnet/ext/shs/rmnet_shs_wq.c
+--- a/soc-repo/vendor/datarmnet/ext/shs/rmnet_shs_wq.c
++++ b/soc-repo/vendor/datarmnet/ext/shs/rmnet_shs_wq.c
+@@ -1087,7 +1087,9 @@
+ 
+ 	if (!rmnet_shs_delayed_wq) {
+ 		rmnet_shs_crit_err[RMNET_SHS_WQ_ALLOC_DEL_WQ_ERR]++;
+-		rmnet_shs_wq_exit();
++		/* No delayed work exists yet. The normal exit path needs both. */
++		destroy_workqueue(rmnet_shs_wq);
++		rmnet_shs_wq = NULL;
+ 		return;
+ 	}
+ 
