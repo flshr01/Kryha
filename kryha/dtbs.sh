@@ -122,3 +122,8 @@ mkdir -p "$root/out/dtbs"
 cp cliffs.dtb cliffs7.dtb dtb dtbo.raw.img "$root/out/dtbs/"
 sha256sum cliffs.dtb cliffs7.dtb dtb dtbo.raw.img
 cp dtbo.raw.img "$root/out/dtbs/dtbo.img"
+cd "$root/out/dtbs"
+avbtool add_hash_footer --image dtbo.img --partition_name dtbo --partition_size 25165824 \
+    --hash_algorithm sha256 --salt 0bd8c4141d28cb1c12702e3aa2fcdaf1ed250a4b1275a7fe4050ac63f90e01b7 \
+    --prop com.android.build.dtbo.fingerprint:POCO/aospa_peridot/peridot:17/CQ2A.261111.001-CP2A.260605.016/eng.nobody:user/release-keys
+avbtool verify_image --image dtbo.img

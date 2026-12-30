@@ -67,3 +67,4 @@ B05-peridot-pen-notifier.patch
 01-peridot-aw-bytes.patch
 02-aw-parser-guard.patch
 03-f6b3-routine.patch
+walt-kprofiles.patch
