@@ -10,10 +10,12 @@ system_certificate_list:
 __cert_list_start:
 __module_cert_start:
 	.incbin "certs/signing_key.x509"
-	.balign 8 /* hack to pad in case of short serial number */
 __module_cert_end:
 	.incbin "certs/x509_certificate_list"
 __cert_list_end:
+	/* Keep zero padding outside the DER list. A fixed public certificate
+	 * is used for this F6 build. Leave downstream alignment unchanged. */
+	.balign 8
 
 #ifdef CONFIG_SYSTEM_EXTRA_CERTIFICATE
 	.globl system_extra_cert
