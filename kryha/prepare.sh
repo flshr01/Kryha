@@ -47,8 +47,8 @@ while read -r patch; do
     git apply --whitespace=error-all "$file"
     git apply --reverse --check --whitespace=error-all "$file"
 done < "$here/series"
-check_sources soc-repo 5269de2046011723c26b192a1ea0b62e8e4d14a8b9c3fbc06d0899135d2b8c0b
-check_sources src-dt b01e3d9c613309dec5fc1f6d5eb2d601277099968fca4948ed27b3e3f1e943a9
+check_sources soc-repo 3780de245522780ab6d8bffe88b64e77bb299381fe2189531b69aefbae9ccbf7
+check_sources src-dt c6f145e839169ef0c3a4bc27ccd7936225fba7eb3810bf561756221b2fb18c95
 wlan=soc-repo/vendor/wlan/qcacld-3.0
 test "$(readlink "$wlan/cmn")" = ../qca-wifi-host-cmn
 test "$(readlink "$wlan/api")" = ../fw-api

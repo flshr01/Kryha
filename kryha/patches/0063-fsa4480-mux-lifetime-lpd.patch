@@ -1,0 +1,331 @@
+--- a/soc-repo/drivers/soc/qcom/fsa4480-i2c.c
++++ b/soc-repo/drivers/soc/qcom/fsa4480-i2c.c
+@@ -11,6 +11,8 @@
+ #include <linux/regmap.h>
+ #include <linux/i2c.h>
+ #include <linux/mutex.h>
++#include <linux/list.h>
++#include <linux/spinlock.h>
+ #include <linux/usb/typec.h>
+ #include <linux/soc/qcom/fsa4480-i2c.h>
+ #include <linux/iio/consumer.h>
+@@ -36,12 +38,16 @@
+ 	struct regmap *regmap;
+ 	struct device *dev;
+ 	struct typec_mux_dev *mux;
++	struct hlist_node mux_node;
++	unsigned long mux_id;
++	bool removing;
+ 
+ 	/* PMIC + power_supply + IIO path */
+ 	struct power_supply *usb_psy;
+ 	struct notifier_block nb;
+ 	struct iio_channel *iio_ch;
+ 	u32 use_powersupply;
++	u32 lpd_use_sbu_h;
+ 
+ 	atomic_t usbc_mode;
+ 	struct work_struct usbc_analog_work;
+@@ -97,23 +103,58 @@
+ 	regmap_write(fsa_priv->regmap, FSA4480_SWITCH_SETTINGS, switch_enable);
+ }
+ 
+-static int fsa4480_usbc_event_changed_psupply(struct fsa4480_priv *fsa_priv,
+-				      unsigned long evt, void *ptr)
+-{
+-	struct device *dev = NULL;
+-
+-	if (!fsa_priv)
+-		return -EINVAL;
+-
+-	dev = fsa_priv->dev;
+-	if (!dev)
+-		return -EINVAL;
+-	dev_dbg(dev, "%s: queueing usbc_analog_work\n",
+-		__func__);
++static void fsa4480_reset_switch(struct fsa4480_priv *fsa_priv)
++{
++	fsa4480_usbc_update_settings(fsa_priv, 0x18,
++				     fsa_priv->lpd_use_sbu_h ? 0xF8 : 0x98);
++}
++
++/*
++ * Consumers may keep a mux reference past I2C unbind. The mux outlives
++ * devm data, so use a non-reused ID as drvdata, never a stale pointer.
++ * This lock covers lookup through queue_work, including early callbacks
++ * during registration. Do not hold it over unregister or work drainage.
++ */
++static DEFINE_SPINLOCK(fsa4480_event_lock);
++static HLIST_HEAD(fsa4480_muxes);
++static unsigned long fsa4480_last_id;
++
++static int fsa4480_publish_mux(struct fsa4480_priv *fsa_priv,
++				struct typec_mux_desc *desc)
++{
++	unsigned long flags;
++	int ret = 0;
++
++	spin_lock_irqsave(&fsa4480_event_lock, flags);
++	if (fsa4480_last_id == ULONG_MAX) {
++		ret = -EOVERFLOW;
++	} else {
++		fsa_priv->mux_id = ++fsa4480_last_id;
++		desc->drvdata = (void *)fsa_priv->mux_id;
++		hlist_add_head(&fsa_priv->mux_node, &fsa4480_muxes);
++	}
++	spin_unlock_irqrestore(&fsa4480_event_lock, flags);
++	return ret;
++}
++
++static void fsa4480_stop_events(struct fsa4480_priv *fsa_priv)
++{
++	unsigned long flags;
++
++	spin_lock_irqsave(&fsa4480_event_lock, flags);
++	fsa_priv->removing = true;
++	hlist_del_init(&fsa_priv->mux_node);
++	spin_unlock_irqrestore(&fsa4480_event_lock, flags);
++}
++
++static void fsa4480_queue_locked(struct fsa4480_priv *fsa_priv)
++{
++	lockdep_assert_held(&fsa4480_event_lock);
++	if (fsa_priv->removing)
++		return;
++
+ 	pm_stay_awake(fsa_priv->dev);
+ 	queue_work(system_freezable_wq, &fsa_priv->usbc_analog_work);
+-
+-	return 0;
+ }
+ 
+ static int fsa4480_usbc_event_changed(struct notifier_block *nb_ptr,
+@@ -121,54 +162,41 @@
+ {
+ 	struct fsa4480_priv *fsa_priv =
+ 			container_of(nb_ptr, struct fsa4480_priv, nb);
+-	struct device *dev;
+-
+-	if (!fsa_priv)
+-		return -EINVAL;
+-
+-	dev = fsa_priv->dev;
+-	if (!dev)
+-		return -EINVAL;
+-	return fsa4480_usbc_event_changed_psupply(fsa_priv, evt, ptr);
+-}
+-
+-
++	unsigned long flags;
++
++	spin_lock_irqsave(&fsa4480_event_lock, flags);
++	fsa4480_queue_locked(fsa_priv);
++	spin_unlock_irqrestore(&fsa4480_event_lock, flags);
++	return 0;
++}
+ 
+ static int fsa4480_usbc_mux_set(struct typec_mux_dev *mux,
+-				 struct typec_mux_state *state)
+-{
+-	struct fsa4480_priv *fsa_priv = typec_mux_get_drvdata(mux);
++				struct typec_mux_state *state)
++{
++	struct fsa4480_priv *fsa_priv;
++	unsigned long flags, id;
+ 	enum typec_accessory acc;
+-
+-	if (!fsa_priv)
+-		return -EINVAL;
+-
+-	if (!fsa_priv->dev)
+-		return -EINVAL;
+-
+-	if (state->mode == TYPEC_MODE_AUDIO)
+-		acc = TYPEC_ACCESSORY_AUDIO;
+-	else if (state->mode == TYPEC_MODE_DEBUG)
+-		acc = TYPEC_ACCESSORY_DEBUG;
+-	else
+-		acc = TYPEC_ACCESSORY_NONE;
+-
+-	dev_dbg(fsa_priv->dev, "%s: USB change event received, supply mode %d, usbc mode %d, expected %d\n",
+-			__func__, acc, fsa_priv->usbc_mode.counter,
+-			TYPEC_ACCESSORY_AUDIO);
+-
+-	if (acc == TYPEC_ACCESSORY_DEBUG)
++	int ret = -ENODEV;
++
++	if (state->mode == TYPEC_MODE_DEBUG)
+ 		return 0;
+-
+-	if (atomic_read(&(fsa_priv->usbc_mode)) != acc) {
+-		atomic_set(&(fsa_priv->usbc_mode), acc);
+-		dev_dbg(fsa_priv->dev, "%s: queueing usbc_analog_work\n", __func__);
+-
+-		pm_stay_awake(fsa_priv->dev);
+-		queue_work(system_freezable_wq, &fsa_priv->usbc_analog_work);
+-	}
+-
+-	return 0;
++	acc = state->mode == TYPEC_MODE_AUDIO ?
++		TYPEC_ACCESSORY_AUDIO : TYPEC_ACCESSORY_NONE;
++
++	spin_lock_irqsave(&fsa4480_event_lock, flags);
++	id = (unsigned long)typec_mux_get_drvdata(mux);
++	hlist_for_each_entry(fsa_priv, &fsa4480_muxes, mux_node) {
++		if (fsa_priv->mux_id != id)
++			continue;
++		if (atomic_read(&fsa_priv->usbc_mode) != acc) {
++			atomic_set(&fsa_priv->usbc_mode, acc);
++			fsa4480_queue_locked(fsa_priv);
++		}
++		ret = 0;
++		break;
++	}
++	spin_unlock_irqrestore(&fsa4480_event_lock, flags);
++	return ret;
+ }
+ 
+ static int fsa4480_usbc_analog_setup_switches(struct fsa4480_priv *fsa_priv)
+@@ -217,7 +245,7 @@
+ 				TYPEC_ACCESSORY_NONE, NULL);
+ 
+ 		/* deactivate switches */
+-		fsa4480_usbc_update_settings(fsa_priv, 0x18, 0x98);
++		fsa4480_reset_switch(fsa_priv);
+ 		break;
+ 	default:
+ 		/* ignore other usb connection modes */
+@@ -299,7 +327,7 @@
+ 	if (!fsa_priv)
+ 		return -EINVAL;
+ 
+-	fsa4480_usbc_update_settings(fsa_priv, 0x18, 0x98);
++	fsa4480_reset_switch(fsa_priv);
+ 	return blocking_notifier_chain_unregister
+ 					(&fsa_priv->fsa4480_notifier, nb);
+ }
+@@ -360,7 +388,7 @@
+ 		fsa4480_usbc_update_settings(fsa_priv, 0x78, 0xF8);
+ 		return fsa4480_validate_display_port_settings(fsa_priv);
+ 	case FSA_USBC_DISPLAYPORT_DISCONNECTED:
+-		fsa4480_usbc_update_settings(fsa_priv, 0x18, 0x98);
++		fsa4480_reset_switch(fsa_priv);
+ 		break;
+ 	default:
+ 		break;
+@@ -404,7 +432,6 @@
+ 	if (!fsa_priv)
+ 		return -ENOMEM;
+ 
+-	memset(fsa_priv, 0, sizeof(struct fsa4480_priv));
+ 	fsa_priv->dev = &i2c->dev;
+ 
+ 	fsa_priv->regmap = devm_regmap_init_i2c(i2c, &fsa4480_regmap_config);
+@@ -422,20 +449,37 @@
+ 	fsa4480_update_reg_defaults(fsa_priv->regmap);
+ 	devm_regmap_qti_debugfs_register(fsa_priv->dev, fsa_priv->regmap);
+ 
++	of_property_read_u32(fsa_priv->dev->of_node, "mi,lpd-use-sbu_h",
++			     &fsa_priv->lpd_use_sbu_h);
++	if (fsa_priv->lpd_use_sbu_h)
++		regmap_write(fsa_priv->regmap, FSA4480_SWITCH_SETTINGS, 0xF8);
++
++	/* The first mux or power-supply callback can run during registration. */
++	INIT_HLIST_NODE(&fsa_priv->mux_node);
++	mutex_init(&fsa_priv->notification_lock);
++	INIT_WORK(&fsa_priv->usbc_analog_work, fsa4480_usbc_analog_work_fn);
++	BLOCKING_INIT_NOTIFIER_HEAD(&fsa_priv->fsa4480_notifier);
++
+ 	// On legacy targets that use PMIC charger path,check use_powersupply prop
+ 	rc = of_property_read_u32(fsa_priv->dev->of_node,
+ 			"qcom,use-power-supply", &use_powersupply);
+ 	if (rc || use_powersupply == 0) {
+ 		fsa_priv->use_powersupply = 0;
+-		mux_desc.drvdata = fsa_priv;
++		rc = fsa4480_publish_mux(fsa_priv, &mux_desc);
++		if (rc)
++			goto err_init;
+ 		mux_desc.fwnode = dev_fwnode(fsa_priv->dev);
+ 		mux_desc.set = fsa4480_usbc_mux_set;
+ 
++		i2c_set_clientdata(i2c, fsa_priv);
+ 		fsa_priv->mux = typec_mux_register(fsa_priv->dev, &mux_desc);
+ 		if (IS_ERR(fsa_priv->mux)) {
+ 			rc = dev_err_probe(fsa_priv->dev, PTR_ERR(fsa_priv->mux),
+ 				"failed to register typec mux\n");
+-			goto err_data;
++			fsa4480_stop_events(fsa_priv);
++			cancel_work_sync(&fsa_priv->usbc_analog_work);
++			pm_relax(fsa_priv->dev);
++			goto err_init;
+ 		}
+ 	} else {
+ 		fsa_priv->use_powersupply = 1;
+@@ -447,7 +491,7 @@
+ 			dev_err(fsa_priv->dev,
+ 				"%s: could not get USB psy info: %d\n",
+ 				__func__, rc);
+-			goto err_data;
++			goto err_init;
+ 		}
+ 
+ 		fsa_priv->iio_ch = iio_channel_get(fsa_priv->dev, "typec_mode");
+@@ -458,6 +502,7 @@
+ 				__func__);
+ 			goto err_supply;
+ 		}
++		i2c_set_clientdata(i2c, fsa_priv);
+ 		rc = power_supply_reg_notifier(&fsa_priv->nb);
+ 		if (rc) {
+ 			dev_err(fsa_priv->dev,
+@@ -467,18 +512,13 @@
+ 		}
+ 	}
+ 
+-	mutex_init(&fsa_priv->notification_lock);
+-	i2c_set_clientdata(i2c, fsa_priv);
+-
+-	INIT_WORK(&fsa_priv->usbc_analog_work,
+-		  fsa4480_usbc_analog_work_fn);
+-
+-	BLOCKING_INIT_NOTIFIER_HEAD(&fsa_priv->fsa4480_notifier);
+-
+ 	return 0;
+ 
+ err_supply:
+ 	power_supply_put(fsa_priv->usb_psy);
++err_init:
++	i2c_set_clientdata(i2c, NULL);
++	mutex_destroy(&fsa_priv->notification_lock);
+ err_data:
+ 	return rc;
+ }
+@@ -490,18 +530,19 @@
+ 
+ 	if (!fsa_priv)
+ 		return;
+-	if (fsa_priv->use_powersupply) {
+-		/* deregister from PMI */
++	if (fsa_priv->use_powersupply)
+ 		power_supply_unreg_notifier(&fsa_priv->nb);
++	else
++		typec_mux_unregister(fsa_priv->mux);
++
++	fsa4480_stop_events(fsa_priv);
++	i2c_set_clientdata(i2c, NULL);
++	cancel_work_sync(&fsa_priv->usbc_analog_work);
++	fsa4480_reset_switch(fsa_priv);
++	pm_relax(fsa_priv->dev);
++	if (fsa_priv->use_powersupply)
+ 		power_supply_put(fsa_priv->usb_psy);
+-	} else {
+-		typec_mux_unregister(fsa_priv->mux);
+-	}
+-	fsa4480_usbc_update_settings(fsa_priv, 0x18, 0x98);
+-	cancel_work_sync(&fsa_priv->usbc_analog_work);
+-	pm_relax(fsa_priv->dev);
+ 	mutex_destroy(&fsa_priv->notification_lock);
+-	dev_set_drvdata(&i2c->dev, NULL);
+ }
+ 
+ static const struct of_device_id fsa4480_i2c_dt_match[] = {

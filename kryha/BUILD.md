@@ -8,7 +8,7 @@ Set LIBCLANG_PATH to Clang's lib directory and JOBS to limit parallel builds.
 Start in an empty directory. Set ANDROID_BUILD_TOP to the Android source tree.
 
 ```sh
-git clone --depth 1 -b v2.0.1 https://github.com/flshr01/Kryha.git sm8635
+git clone --depth 1 -b v2.0.2 https://github.com/flshr01/Kryha.git sm8635
 git init -q dtc-src
 git -C dtc-src fetch --depth=1 https://github.com/Project-PenguinOS/external_dtc.git d6156ad79381fa89d1edfec49ed2ae56e274f3d9
 git -C dtc-src switch --detach FETCH_HEAD
@@ -31,6 +31,7 @@ both source manifests.
 [techpack.order](techpack.order) pins all 215 inputs to the DT merger.
 
 [stage.py](stage.py) signs 362 modules with the local build key and copies
-them to the [planned partitions](modules/plan.json). Pass `--rom DIR` to
+them to the [planned partitions](modules/plan.json). It also copies patches
+0062 through 0066 to `patches/` in the output directory. Pass `--rom DIR` to
 copy Android.bp and kernel-headers from an existing pineapple-kernel tree.
 Package the raw DTBO with your ROM's AVB settings.

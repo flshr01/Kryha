@@ -67,3 +67,8 @@ B05-peridot-pen-notifier.patch
 01-peridot-aw-bytes.patch
 02-aw-parser-guard.patch
 03-f6b3-routine.patch
+0062-peridot-usb-c-audio.patch
+0063-fsa4480-mux-lifetime-lpd.patch
+0064-usb-audio-qmi-stream-ownership.patch
+0065-icnss2-peridot-id.patch
+0066-pineapple-fs19xx.patch

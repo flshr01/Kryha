@@ -1,0 +1,127 @@
+diff --git a/soc-repo/vendor/audio/asoc/pineapple.c b/soc-repo/vendor/audio/asoc/pineapple.c
+--- a/soc-repo/vendor/audio/asoc/pineapple.c
++++ b/soc-repo/vendor/audio/asoc/pineapple.c
+@@ -13,6 +13,7 @@
+ #include <linux/slab.h>
+ #include <linux/io.h>
+ #include <linux/module.h>
++#include <linux/mutex.h>
+ #include <linux/input.h>
+ #include <linux/of_device.h>
+ #if IS_ENABLED(CONFIG_QCOM_WCD_USBSS_I2C)
+@@ -81,6 +82,8 @@
+ 	WCD9378_DEV_INDEX,
+ };
+ 
++static DEFINE_MUTEX(smartpa_lock);
++static int fs19xx_probed;
+ static char smartpa_num;
+ static char smartpa_type[PA_NAME_MAX] = "none";
+ static int probe_count;
+@@ -2304,6 +2307,8 @@
+ 
+ bool check_smartpa_type(const char *name)
+ {
++	guard(mutex)(&smartpa_lock);
++
+ 	pr_debug("%s smartpa_type: %s\n", __func__, smartpa_type);
+ 	if (!strcmp(smartpa_type, "none") || !strcmp(smartpa_type, name))
+ 		return true;
+@@ -2313,7 +2318,7 @@
+ 
+ int get_smartpa_type(void)
+ {
+-	return smartpa_num;
++	return READ_ONCE(smartpa_num);
+ }
+ EXPORT_SYMBOL_GPL(get_smartpa_type);
+ 
+@@ -2327,9 +2332,10 @@
+ 		return -EINVAL;
+ 	}
+ 
++	guard(mutex)(&smartpa_lock);
+ 	for (i = 0; i < SMARTPA_MAX; i++) {
+ 		if (!strncmp(name, smartpa_cust_name[i], size)) {
+-			smartpa_num = i;
++			WRITE_ONCE(smartpa_num, i);
+ 			break;
+ 		}
+ 	}
+@@ -2339,6 +2345,10 @@
+ 		return -EINVAL;
+ 	}
+ 
++	/* FourSemi reports each chip after fsm_probe(), but shares one DAI. */
++	if (i == SMARTPA_FS19XX)
++		fs19xx_probed++;
++
+ 	memcpy(smartpa_type, name, size);
+ 	smartpa_type[PA_NAME_MAX - 1] = '\0';
+ 	pr_info("%s smartpa_type: %s\n", __func__, smartpa_type);
+@@ -2390,6 +2400,7 @@
+ {
+ 	int id;
+ 
++	guard(mutex)(&smartpa_lock);
+ 	if (!dev || !dai_name || smartpa_count >= SMARTPA_MAX_NUM) {
+ 		dev_err(dev, "%s dev or dai_name is NULL, or count > MAX!\n",
+ 			__func__);
+@@ -2398,6 +2409,8 @@
+ 
+ 	smartpa_dails[smartpa_count].of_node = NULL;
+ 	smartpa_dails[smartpa_count].name = fmt_single_name(dev, &id);
++	if (!smartpa_dails[smartpa_count].name)
++		return;
+ 	smartpa_dails[smartpa_count].dai_name = dai_name;
+ 
+ 	dev_info(dev, "%s smartpa_dails name:%s  dai_name:%s\n", __func__,
+@@ -2440,6 +2453,8 @@
+ static ssize_t smartpa_type_show(struct kobject *kobj,
+ 				 struct kobj_attribute *attr, char *buff)
+ {
++	guard(mutex)(&smartpa_lock);
++
+ 	return sysfs_emit(buff, "%s\n", smartpa_type);
+ }
+ 
+@@ -2487,7 +2502,7 @@
+ 	struct snd_soc_card *card = NULL;
+ 	struct msm_asoc_mach_data *pdata = NULL;
+ 	int ret = 0;
+-	int expected;
++	int expected, have;
+ 	struct clk *lpass_audio_hw_vote = NULL;
+ 	const struct of_device_id *match;
+ 
+@@ -2525,18 +2540,25 @@
+ 	 * all populated amplifiers have registered.
+ 	 */
+ 	expected = msm_smartpa_expected_count();
+-	if (smartpa_count < expected) {
++	mutex_lock(&smartpa_lock);
++	/* Never count a type announcement alone as a usable codec. */
++	have = smartpa_count;
++	if (smartpa_num == SMARTPA_FS19XX && smartpa_count)
++		have = fs19xx_probed;
++	if (have < expected) {
++		mutex_unlock(&smartpa_lock);
+ 		b3d_note("lpass=wait_amp have=%d need=%d",
+-			 READ_ONCE(smartpa_count), expected);
++			 have, expected);
+ 		dev_dbg(&pdev->dev, "%s: waiting for SmartPA %d/%d\n",
+-			__func__, smartpa_count, expected);
++			__func__, have, expected);
+ 		return -EPROBE_DEFER;
+ 	}
+ 
+-	if (!probe_count) {
++	if (!probe_count)
+ 		smartpa_dai_link_select();
++	mutex_unlock(&smartpa_lock);
++	if (!probe_count)
+ 		smartpa_sysfs_init();
+-	}
+ 	probe_count++;
+ 
+ 	card = populate_snd_card_dailinks(&pdev->dev, pdata->wsa_max_devs);
