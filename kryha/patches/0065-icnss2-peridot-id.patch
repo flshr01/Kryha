@@ -1,0 +1,148 @@
+--- a/soc-repo/vendor/wlan/platform/icnss2/qmi.c
++++ b/soc-repo/vendor/wlan/platform/icnss2/qmi.c
+@@ -6,6 +6,9 @@
+ 
+ #define pr_fmt(fmt) "icnss2_qmi: " fmt
+ 
++#include <crypto/hash.h>
++#include <crypto/sha2.h>
++#include <linux/unaligned.h>
+ #include <linux/export.h>
+ #include <linux/err.h>
+ #include <linux/of.h>
+@@ -1194,6 +1197,98 @@
+ 	}
+ };
+ 
++#define ICNSS_ID_REGDB_LEN 24278U
++
++static bool peridot_id_regdb_fix = true;
++module_param(peridot_id_regdb_fix, bool, 0600);
++MODULE_PARM_DESC(peridot_id_regdb_fix, "Select Peridot ID rules at the next REGDB download");
++
++static u16 icnss_id_checkword(const u8 *data)
++{
++	u16 v = 0xffff;
++	unsigned int i;
++
++	for (i = 2; i < ICNSS_ID_REGDB_LEN; i += 2)
++		v ^= get_unaligned_le16(data + i);
++	return v;
++}
++
++/* The full digest covers the control bytes, all references and all empty slots. */
++static bool icnss_id_matches(struct crypto_shash *tfm, const u8 *data,
++			     const u8 *expected)
++{
++	u8 digest[SHA256_DIGEST_SIZE];
++
++	if (get_unaligned_le16(data) != icnss_id_checkword(data))
++		return false;
++	if (crypto_shash_tfm_digest(tfm, data, ICNSS_ID_REGDB_LEN, digest))
++		return false;
++	return !memcmp(digest, expected, sizeof(digest));
++}
++
++static u8 *icnss_peridot_id_copy(const struct firmware *fw, const char *name)
++{
++	static const char model[] = "Qualcomm Technologies, Inc. Peridot based on SM8635";
++	static const u8 stock[SHA256_DIGEST_SIZE] = {
++		0xd6, 0x17, 0xaf, 0x4e, 0x33, 0x48, 0x79, 0x5e,
++		0xb5, 0x64, 0x91, 0x5f, 0x54, 0x6e, 0x6a, 0x96,
++		0xe8, 0x04, 0x2a, 0xeb, 0x16, 0x48, 0x43, 0x3d,
++		0xbe, 0x7e, 0x11, 0xf7, 0x37, 0xab, 0x58, 0x00,
++	};
++	static const u8 result[SHA256_DIGEST_SIZE] = {
++		0xed, 0xf9, 0xd6, 0xb8, 0x90, 0x9f, 0x8a, 0xd5,
++		0xed, 0x10, 0x7c, 0xf8, 0xc7, 0x00, 0x11, 0xb4,
++		0x40, 0x41, 0x05, 0xd8, 0xa4, 0x73, 0x80, 0x11,
++		0x0c, 0x42, 0xa3, 0xdc, 0xe2, 0x61, 0xd4, 0x8f,
++	};
++	static const u8 r2[12] = { 0x62, 0x09, 0xb2, 0x09, 40, 0, 0, 0, 27 };
++	static const u8 r5[12] = { 0x67, 0x16, 0xb7, 0x16, 80, 0, 0, 0, 23 };
++	static const u8 d2[16] = { 0x30, 0, 0, 0, 1, 0, 12 };
++	static const u8 d5[16] = { 0x30, 2, 2, 0, 4, 0, 10, 27, 112, 147 };
++	struct crypto_shash *tfm;
++	const void *dt_model;
++	u8 *p = NULL;
++	int len;
++
++	if (!READ_ONCE(peridot_id_regdb_fix) || !of_root ||
++	    strcmp(name, QCA6750_PATH_PREFIX REGDB_FILE_NAME) ||
++	    fw->size != ICNSS_ID_REGDB_LEN || !fw->data)
++		return NULL;
++
++	dt_model = of_get_property(of_root, "model", &len);
++	if (!dt_model || len != sizeof(model) ||
++	    memcmp(dt_model, model, sizeof(model)))
++		return NULL;
++
++	tfm = crypto_alloc_shash("sha256", 0, 0);
++	if (IS_ERR(tfm))
++		return NULL;
++	if (crypto_shash_digestsize(tfm) != SHA256_DIGEST_SIZE ||
++	    !icnss_id_matches(tfm, fw->data, stock))
++		goto out;
++
++	p = kmemdup(fw->data, ICNSS_ID_REGDB_LEN, GFP_KERNEL);
++	if (!p)
++		goto out;
++
++	p[0x057e] = 160;	/* C[87].max_bw_5g */
++	p[0x1c14] = 65;		/* P[36].D5, pair 0x0041 retained */
++	p[0x1c15] = 12;		/* P[36].D2 */
++	memcpy(p + 0x20c2, r2, sizeof(r2));
++	memcpy(p + 0x287e, r5, sizeof(r5));
++	memcpy(p + 0x3baa, d2, sizeof(d2));
++	memcpy(p + 0x41ca, d5, sizeof(d5));
++	put_unaligned_le16(icnss_id_checkword(p), p);
++
++	if (!icnss_id_matches(tfm, p, result)) {
++		kfree(p);
++		p = NULL;
++	}
++out:
++	crypto_free_shash(tfm);
++	return p;
++}
++
+ int icnss_wlfw_bdf_dnld_send_sync(struct icnss_priv *priv, u32 bdf_type)
+ {
+ 	struct wlfw_bdf_download_req_msg_v01 *req;
+@@ -1202,6 +1297,7 @@
+ 	char filename[ICNSS_MAX_FILE_NAME];
+ 	const struct firmware *fw_entry = NULL;
+ 	const u8 *temp;
++	u8 *id_db = NULL;
+ 	unsigned int remaining;
+ 	int ret = 0;
+ 
+@@ -1231,6 +1327,12 @@
+ 	}
+ 
+ 	temp = fw_entry->data;
++	if (bdf_type == ICNSS_BDF_REGDB && priv->device_id == WCN6750_DEVICE_ID) {
++		id_db = icnss_peridot_id_copy(fw_entry, filename);
++		if (id_db)
++			temp = id_db;
++		icnss_pr_info("ID REGDB selected=%s\n", id_db ? "patched" : "stock");
++	}
+ 	remaining = fw_entry->size;
+ 
+ 	icnss_pr_dbg("Downloading %s: %s, size: %u\n",
+@@ -1297,6 +1399,7 @@
+ 		req->seg_id++;
+ 	}
+ 
++	kfree(id_db);
+ 	release_firmware(fw_entry);
+ 
+ 	kfree(req);
+@@ -1304,6 +1407,7 @@
+ 	return 0;
+ 
+ err_send:
++	kfree(id_db);
+ 	release_firmware(fw_entry);
+ err_req_fw:
+ 	if (bdf_type != ICNSS_BDF_REGDB)

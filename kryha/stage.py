@@ -13,7 +13,14 @@ here = Path(__file__).resolve().parent
 out = here.parents[1] / "out"
 kernel = out / "sm8635"
 soc = out / "soc-repo"
-release = "6.12.123-android16-7-Kryha-v2.0.1"
+release = "6.12.123-android16-7-Kryha-v2.0.2"
+release_patches = (
+    "0062-peridot-usb-c-audio.patch",
+    "0063-fsa4480-mux-lifetime-lpd.patch",
+    "0064-usb-audio-qmi-stream-ownership.patch",
+    "0065-icnss2-peridot-id.patch",
+    "0066-pineapple-fs19xx.patch",
+)
 trees = {
     "": kernel,
     "soc.": soc,
@@ -89,6 +96,9 @@ def main():
     subprocess.run(["llvm-objcopy", "--dump-section", f".BTF={dest / 'vmlinux.btf'}",
                     kernel / "vmlinux", "/dev/null"], check=True)
     copytree(out / "dtbs", dest / "dtbs")
+    (dest / "patches").mkdir()
+    for name in release_patches:
+        copyfile(here / "patches" / name, dest / "patches" / name)
     stage_modules(dest, args.unsigned)
     if args.rom:
         copyfile(args.rom / "Android.bp", dest / "Android.bp")

@@ -1,0 +1,20 @@
+--- a/src-dt/qcom/peridot-sm8635.dtsi
++++ b/src-dt/qcom/peridot-sm8635.dtsi
+@@ -680,10 +680,17 @@
+ 	status = "disabled";
+ };
+ 
++&ucsi {
++	connector {
++		mode-switch = <&fsa4480>;
++	};
++};
++
+ &usb0 {
+ 	dwc3@a600000 {
+ 		usb-phy = <&eusb2_phy0>, <&usb_nop_phy>;
+ 		maximum-speed = "high-speed";
++		num-hc-interrupters = /bits/ 16 <3>;
+  	};
+ };
+ 
