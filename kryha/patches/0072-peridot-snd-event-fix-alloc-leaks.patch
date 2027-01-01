@@ -1,0 +1,19 @@
+--- a/soc-repo/vendor/audio/soc/snd_event.c
++++ b/soc-repo/vendor/audio/soc/snd_event.c
+@@ -309,6 +309,7 @@
+ 		client->cl_arr = kzalloc(sizeof(struct snd_event_client_array),
+ 					 GFP_KERNEL);
+ 		if (!client->cl_arr) {
++			kfree(client);
+ 			*snd_clients = ERR_PTR(-ENOMEM);
+ 			return;
+ 		}
+@@ -320,6 +321,8 @@
+ 			       (client->num_clients + 1) * sizeof(*new),
+ 			       GFP_KERNEL | __GFP_ZERO);
+ 		if (!new) {
++			kfree(client->cl_arr);
++			kfree(client);
+ 			*snd_clients = ERR_PTR(-ENOMEM);
+ 			return;
+ 		}

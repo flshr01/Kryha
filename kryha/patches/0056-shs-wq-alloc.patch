@@ -1,7 +1,7 @@
 diff --git a/soc-repo/vendor/datarmnet/ext/shs/rmnet_shs_wq.c b/soc-repo/vendor/datarmnet/ext/shs/rmnet_shs_wq.c
 --- a/soc-repo/vendor/datarmnet/ext/shs/rmnet_shs_wq.c
 +++ b/soc-repo/vendor/datarmnet/ext/shs/rmnet_shs_wq.c
-@@ -1087,7 +1087,9 @@
+@@ -1080,7 +1080,9 @@
  
  	if (!rmnet_shs_delayed_wq) {
  		rmnet_shs_crit_err[RMNET_SHS_WQ_ALLOC_DEL_WQ_ERR]++;

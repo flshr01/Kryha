@@ -13,13 +13,19 @@ here = Path(__file__).resolve().parent
 out = here.parents[1] / "out"
 kernel = out / "sm8635"
 soc = out / "soc-repo"
-release = "6.12.123-android16-7-Kryha-v2.0.2"
+release = "6.12.123-android16-7-Kryha-v2.0.3"
 release_patches = (
     "0062-peridot-usb-c-audio.patch",
     "0063-fsa4480-mux-lifetime-lpd.patch",
     "0064-usb-audio-qmi-stream-ownership.patch",
     "0065-icnss2-peridot-id.patch",
     "0066-pineapple-fs19xx.patch",
+    "0067-usb-audio-release-sgt.patch",
+    "0069-aw86927-quiet-regular-logs.patch",
+    "0070-peridot-fs19xx-quin-tdm-s16.patch",
+    "0071-peridot-kgsl-qos-max-freq-reset.patch",
+    "0072-peridot-snd-event-fix-alloc-leaks.patch",
+    "0073-peridot-fastrpc-quiet-success-logs.patch",
 )
 trees = {
     "": kernel,

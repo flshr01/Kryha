@@ -1,0 +1,38 @@
+--- a/soc-repo/vendor/dsp/dsp/adsprpc.c
++++ b/soc-repo/vendor/dsp/dsp/adsprpc.c
+@@ -8247,7 +8247,7 @@
+ 
+ 	/* Match the 6.12 FastRPC driver's bus limits for the SMMU CB. */
+ 	b3d_cb = (int)sess->smmu.cb;
+-	b3d_note("frpc=cb cid=%d cb=%d", cid, b3d_cb);
++	b3d_progress(0, "frpc=cb cid=%d cb=%d", cid, b3d_cb);
+ 	err = dma_set_mask(sess->smmu.dev, DMA_BIT_MASK(32));
+ 	b3d_dma32 = err;
+ 	if (err)
+@@ -8385,8 +8385,9 @@
+ 	if (b3d_cb < 0)
+ 		b3d_note("frpc=cb_fail cid=%d rc=%d", cid, err);
+ 	else
+-		b3d_note("frpc=cb_ret cid=%d cb=%d dma32=%d dma64=%d rc=%d",
+-			 cid, b3d_cb, b3d_dma32, b3d_dma64, err);
++		b3d_progress(err || b3d_dma32 || b3d_dma64,
++			     "frpc=cb_ret cid=%d cb=%d dma32=%d dma64=%d rc=%d",
++			     cid, b3d_cb, b3d_dma32, b3d_dma64, err);
+ 	return err;
+ genpool_add_bail:
+ 	gen_pool_destroy(gen_pool);
+@@ -9267,12 +9268,12 @@
+ 			 * Allocate CMA memory for mini dump.
+ 			 * Ignore error as CMA node may not be available on all targets.
+ 			 */
+-			b3d_note("frpc=cma");
++			b3d_progress(0, "frpc=cma");
+ 			err = fastrpc_alloc_cma_memory(&region_phys,
+ 								&region_vaddr,
+ 								MINI_DUMP_DBG_SIZE,
+ 								(unsigned long)attr);
+-			b3d_note("frpc=cma_ret rc=%d", err);
++			b3d_progress(err, "frpc=cma_ret rc=%d", err);
+ #endif
+ 			if (err) {
+ 				ADSPRPC_WARN("CMA alloc failed err 0x%x\n", err);

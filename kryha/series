@@ -72,3 +72,9 @@ B05-peridot-pen-notifier.patch
 0064-usb-audio-qmi-stream-ownership.patch
 0065-icnss2-peridot-id.patch
 0066-pineapple-fs19xx.patch
+0067-usb-audio-release-sgt.patch
+0069-aw86927-quiet-regular-logs.patch
+0070-peridot-fs19xx-quin-tdm-s16.patch
+0071-peridot-kgsl-qos-max-freq-reset.patch
+0072-peridot-snd-event-fix-alloc-leaks.patch
+0073-peridot-fastrpc-quiet-success-logs.patch

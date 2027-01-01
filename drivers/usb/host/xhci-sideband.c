@@ -63,6 +63,7 @@ xhci_ring_to_sgtable(struct xhci_sideband *sb, struct xhci_ring *ring)
 	 * client to have access to the IOVA of the ring.
 	 */
 	sg_dma_address(sgt->sgl) = ring->first_seg->dma;
+	kvfree(pages);
 
 	return sgt;
 
