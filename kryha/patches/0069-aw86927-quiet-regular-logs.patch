@@ -1,0 +1,21 @@
+diff --git a/soc-repo/vendor/haptics/drivers/input/misc/aw86927_haptic/aw86927.c b/soc-repo/vendor/haptics/drivers/input/misc/aw86927_haptic/aw86927.c
+--- a/soc-repo/vendor/haptics/drivers/input/misc/aw86927_haptic/aw86927.c
++++ b/soc-repo/vendor/haptics/drivers/input/misc/aw86927_haptic/aw86927.c
+@@ -997,7 +997,7 @@
+ 		aw86927_i2c_write(aw86927, AW86927_REG_ANACFG20, 0x00);
+ 		break;
+ 	case AW86927_F0_CALI:
+-		aw_info("%s write f0_calib_data to trim_lra = 0x%02X\n",
++		aw_dbg("%s write f0_calib_data to trim_lra = 0x%02X\n",
+ 			__func__, aw86927->f0_calib_data);
+ 		aw86927_i2c_write(aw86927, AW86927_REG_ANACFG20,
+ 				  (char)aw86927->f0_calib_data);
+@@ -4196,7 +4196,7 @@
+ 		container_of(work, struct aw86927, vibrator_work);
+ 
+ 	aw_dbg("%s enter\n", __func__);
+-	aw_info("%s: effect_id = %d state=%d activate_mode = %d duration = %d\n",
++	aw_dbg("%s: effect_id = %d state=%d activate_mode = %d duration = %d\n",
+ 		__func__, aw86927->effect_id, aw86927->state,
+ 		aw86927->activate_mode, aw86927->duration);
+ 	mutex_lock(&aw86927->lock);

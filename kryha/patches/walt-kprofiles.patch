@@ -66,7 +66,7 @@ index b5f66b7..beadf66 100644
  DEFINE_PER_CPU(struct waltgov_callback *, waltgov_cb_data);
  DEFINE_PER_CPU(struct waltgov_cpu, waltgov_cpu);
  DEFINE_PER_CPU(struct waltgov_tunables *, cached_tunables);
-@@ -328,6 +379,10 @@ static unsigned int get_next_freq(struct waltgov_policy *wg_policy,
+@@ -331,6 +382,10 @@ static unsigned int get_next_freq(struct waltgov_policy *wg_policy,
  	}
  
  	raw_freq = walt_map_util_freq(util, wg_policy, max, wg_driv_cpu->cpu);
@@ -77,7 +77,7 @@ index b5f66b7..beadf66 100644
  	mod_adap_freq = raw_freq;
  
  	if (wg_policy->rtg_boost_flag == true) {
-@@ -1578,5 +1633,16 @@ static struct cpufreq_governor walt_gov = {
+@@ -1581,5 +1636,16 @@ static struct cpufreq_governor walt_gov = {
  
  int waltgov_register(void)
  {

@@ -1,0 +1,12 @@
+--- a/soc-repo/vendor/graphics/kgsl_pwrctrl.c
++++ b/soc-repo/vendor/graphics/kgsl_pwrctrl.c
+@@ -2100,7 +2100,8 @@
+ {
+ 	struct kgsl_pwrctrl *pwr = container_of(nb, struct kgsl_pwrctrl, nb_max);
+ 	struct kgsl_device *device = container_of(pwr, struct kgsl_device, pwrctrl);
+-	u32 max_freq = val * 1000;
++	u32 max_freq = (val == PM_QOS_MAX_FREQUENCY_DEFAULT_VALUE) ?
++		pwr->pwrlevels[0].gpu_freq : val * 1000;
+ 	int level;
+ 
+ 	if (device->host_based_dcvs && !device->pwrscale.devfreq_enabled)

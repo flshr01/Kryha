@@ -1,0 +1,16 @@
+diff --git a/soc-repo/vendor/audio/asoc/msm_common.c b/soc-repo/vendor/audio/asoc/msm_common.c
+--- a/soc-repo/vendor/audio/asoc/msm_common.c
++++ b/soc-repo/vendor/audio/asoc/msm_common.c
+@@ -450,6 +450,12 @@
+ 				if (index == SEN_MI2S_TDM_AUXPCM ||
+ 					index == TER_MI2S_TDM_AUXPCM)
+ 					slots = 0x04;
++
++				/* Match the four S16 slots used by fs16xx-aif. */
++				if (index == QUIN_MI2S_TDM_AUXPCM &&
++				    get_smartpa_type() == SMARTPA_FS19XX &&
++				    params_format(params) == SNDRV_PCM_FORMAT_S16_LE)
++					slot_width = 16;
+ 
+ 				intf_clk_cfg.clk_id = ret;
+ 				intf_clk_cfg.clk_freq_in_hz = rate * slot_width * slots;

@@ -1,0 +1,26 @@
+--- a/soc-repo/sound/usb/usb_audio_qmi_svc.c
++++ b/soc-repo/sound/usb/usb_audio_qmi_svc.c
+@@ -714,6 +714,7 @@
+ 	tr_data_pa = page_to_phys(pg);
+ 	resp->xhci_mem_info.tr_data.pa = sg_dma_address(sgt->sgl);
+ 	sg_free_table(sgt);
++	kfree(sgt);
+ 
+ 	if (subs->sync_endpoint) {
+ 		ep = usb_pipe_endpoint(subs->dev, subs->sync_endpoint->pipe);
+@@ -744,6 +745,7 @@
+ 		tr_sync_pa = page_to_phys(pg);
+ 		resp->xhci_mem_info.tr_sync.pa = sg_dma_address(sgt->sgl);
+ 		sg_free_table(sgt);
++		kfree(sgt);
+ 	}
+ 
+ skip_sync_ep:
+@@ -781,6 +783,7 @@
+ 	xhci_pa = page_to_phys(sg_page(sgt->sgl));
+ 	resp->xhci_mem_info.evt_ring.pa = sg_dma_address(sgt->sgl);
+ 	sg_free_table(sgt);
++	kfree(sgt);
+ 	if (!xhci_pa) {
+ 		dev_err(uaudio_qdev->dev,
+ 			"failed to get sec event ring address\n");

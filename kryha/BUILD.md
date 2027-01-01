@@ -9,7 +9,7 @@ Put AOSP avbtool 1.4.0 on PATH.
 Start in an empty directory. Set ANDROID_BUILD_TOP to the Android source tree.
 
 ```sh
-git clone --depth 1 -b v2.0.2-penguinos https://github.com/flshr01/Kryha.git sm8635
+git clone --depth 1 -b v2.0.3-penguinos https://github.com/flshr01/Kryha.git sm8635
 git init -q dtc-src
 git -C dtc-src fetch --depth=1 https://github.com/Project-PenguinOS/external_dtc.git d6156ad79381fa89d1edfec49ed2ae56e274f3d9
 git -C dtc-src switch --detach FETCH_HEAD
@@ -33,13 +33,14 @@ both source manifests.
 
 [stage.py](stage.py) signs 362 modules with the local build key and copies
 them to the [planned partitions](modules/plan.json). It also copies patches
-0062 through 0066 to `patches/` in the output directory. Pass `--rom DIR` to
-copy Android.bp and kernel-headers from an existing pineapple-kernel tree.
+0062 through 0067 and 0069 through 0073 to `patches/` in the output directory.
+Pass `--rom DIR` to copy Android.bp and kernel-headers from an existing
+pineapple-kernel tree.
 
 ## PenguinOS 17.1.1
 
 This branch adds the [KProfiles](https://github.com/beakthoven/Kprofiles)
-interface to WALT on top of [v2.0.2](https://github.com/flshr01/Kryha/tree/v2.0.2).
+interface to WALT on top of [v2.0.3](https://github.com/flshr01/Kryha/tree/v2.0.3).
 Takt writes modes 0–3 to `/sys/kernel/kprofiles/kp_mode`.
 The kernel tree and config are unchanged.
 [dtbs.sh](dtbs.sh) adds the release AVB footer to the raw DTBO.
